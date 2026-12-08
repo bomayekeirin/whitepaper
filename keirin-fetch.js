@@ -1,4 +1,4 @@
-// ホワイトペーパー keirin-fetch.js 第5版（2026-12-08）  ※第5版：締切前のオッズ（60・30・10・3分前の4回。3連単・3連複・2車単・2車複・ワイド）  ※第4版：払戻に2車複（quinella）・ワイド（quinellaPlace）を追加（項目名は Brain の WT_RESULT_FIELDS と同じ）  ※第3版：選手コメント（前検日・レース後）の取得  ※第2版：開催コード探しの失敗を記録、今すぐ取得では1時間の待ちを飛ばす、対象の開催を状況に出す
+// ホワイトペーパー keirin-fetch.js 第6版（2026-12-08）  ※第6版：払戻・着順の読み方を関数に分けた（過去結果 hist.js と共用。動きは同じ）  ※第5版：締切前のオッズ（60・30・10・3分前の4回。3連単・3連複・2車単・2車複・ワイド）  ※第4版：払戻に2車複（quinella）・ワイド（quinellaPlace）を追加（項目名は Brain の WT_RESULT_FIELDS と同じ）  ※第3版：選手コメント（前検日・レース後）の取得  ※第2版：開催コード探しの失敗を記録、今すぐ取得では1時間の待ちを飛ばす、対象の開催を状況に出す
 // 競輪の取得（WinTicket）。対象は開催ページのある開催だけ。AI は使わない。取り方は BattleBank と同じ（Worker は東京配置）。
 //   ・開催の JSON（cups/{開催コード}）：日程（schedules）とレース一覧（races）→ keirin_races。1開催1時間に1回
 //   ・出走表（fields=race,entries,players）と並び予想（fields=linePrediction）：当日・翌日のレース。発走前に2時間ごと取り直す
@@ -185,6 +185,40 @@ async function refreshCards(env, budget) {
   }
 }
 
+// 払戻と着順の読み方（第6版で関数に分けた。過去結果 hist.js と共用）
+export function payoutsFrom(j) {
+  const winsOf = (bet) => {
+    const ids = j[bet + 'WinningOddsIds'];
+    if (!Array.isArray(ids) || !ids.length) return null;
+    const wins = (j[bet] || []).filter((x) => x && ids.includes(x.id));
+    return wins.length === ids.length ? wins : null;
+  };
+  const payouts = {};
+  let complete = true;
+  for (const [bet, n] of Object.entries(BET_FIELD)) {
+    const wins = winsOf(bet);
+    if (!wins) { complete = false; continue; }
+    payouts[BET_NAME[bet] || bet] = wins.filter((x) => Array.isArray(x.key) && x.key.length === n && x.payoffUnitPrice > 0)
+      .map((x) => ({ combination: (UNORDERED.includes(bet) ? x.key.slice().sort((a, b) => a - b) : x.key).join('-'), payout_yen: Math.floor(x.payoffUnitPrice), popularity: Number.isInteger(x.popularityOrder) ? x.popularityOrder : null }));
+  }
+  return { payouts, complete };
+}
+export function orderFrom(j, payouts) {
+  const carOf = new Map((j.entries || []).map((e) => [e.playerId, e.number]));
+  let order = (j.results || []).filter((x) => x && Number.isInteger(x.order) && x.order >= 1 && Number.isInteger(carOf.get(x.playerId)))
+    .sort((a, b) => a.order - b.order).map((x) => ({ order: x.order, car: carOf.get(x.playerId) }));
+  if (!order.length && payouts.exacta && payouts.exacta[0]) {
+    const top2 = payouts.exacta[0].combination.split('-').map(Number);
+    order = [{ order: 1, car: top2[0] }, { order: 2, car: top2[1] }];
+    const t3 = payouts.trio && payouts.trio.map((p) => p.combination.split('-').map(Number)).find((k) => k.includes(top2[0]) && k.includes(top2[1]));
+    const third = t3 && t3.find((n) => n !== top2[0] && n !== top2[1]);
+    if (third) order.push({ order: 3, car: third });
+  }
+  return order;
+}
+export const LINES_OF = (lp) => (lp && Array.isArray(lp.lines) ? lp.lines.map((ln) => (ln.entries || []).flatMap((x) => x.numbers || [])) : null);
+export { BET_FIELD, API as WT_API };
+
 // 3. 結果（BattleBank の fetchResult と同じ読み方。着順の一覧が空なら、2車単と3連複の的中から1〜3着を組み立てる）
 async function refreshResults(env, budget) {
   const t = now();
@@ -210,31 +244,9 @@ async function refreshResults(env, budget) {
       continue;
     }
     if (j.race.status !== 3) { await mark.run(); continue; }
-    const winsOf = (bet) => {
-      const ids = j[bet + 'WinningOddsIds'];
-      if (!Array.isArray(ids) || !ids.length) return null;
-      const wins = (j[bet] || []).filter((x) => x && ids.includes(x.id));
-      return wins.length === ids.length ? wins : null;
-    };
-    const payouts = {};
-    let complete = true;
-    for (const [bet, n] of Object.entries(BET_FIELD)) {
-      const wins = winsOf(bet);
-      if (!wins) { complete = false; continue; }
-      payouts[BET_NAME[bet] || bet] = wins.filter((x) => Array.isArray(x.key) && x.key.length === n && x.payoffUnitPrice > 0)
-        .map((x) => ({ combination: (UNORDERED.includes(bet) ? x.key.slice().sort((a, b) => a - b) : x.key).join('-'), payout_yen: Math.floor(x.payoffUnitPrice), popularity: Number.isInteger(x.popularityOrder) ? x.popularityOrder : null }));
-    }
+    const { payouts, complete } = payoutsFrom(j);
     if (!complete && tries < 6) { await mark.run(); continue; }      // 払戻がそろうまで待つ（6回まで）
-    const carOf = new Map((j.entries || []).map((e) => [e.playerId, e.number]));
-    let order = (j.results || []).filter((x) => x && Number.isInteger(x.order) && x.order >= 1 && Number.isInteger(carOf.get(x.playerId)))
-      .sort((a, b) => a.order - b.order).map((x) => ({ order: x.order, car: carOf.get(x.playerId) }));
-    if (!order.length && payouts.exacta && payouts.exacta[0]) {
-      const top2 = payouts.exacta[0].combination.split('-').map(Number);
-      order = [{ order: 1, car: top2[0] }, { order: 2, car: top2[1] }];
-      const t3 = payouts.trio && payouts.trio.map((p) => p.combination.split('-').map(Number)).find((k) => k.includes(top2[0]) && k.includes(top2[1]));
-      const third = t3 && t3.find((n) => n !== top2[0] && n !== top2[1]);
-      if (third) order.push({ order: 3, car: third });
-    }
+    const order = orderFrom(j, payouts);
     await env.DB.batch([mark, env.DB.prepare("INSERT OR REPLACE INTO keirin_results (race_date, venue_id, race_no, status, order_json, payouts_json, scratched_json, raw_results, fetched_at) VALUES (?,?,?,'settled',?,?,?,?,?)")
       .bind(r.race_date, r.venue_id, r.race_no, JSON.stringify(order), JSON.stringify(payouts), JSON.stringify(scratched), JSON.stringify(j.results || []).slice(0, 4000), t)]);
   }
