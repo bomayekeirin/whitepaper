@@ -1,4 +1,4 @@
-// ホワイトペーパー（wpboatkeirin.tokyo） worker.js 第6版（2026-12-08）  ※第6版：競輪の開催名から場名とグレードの重なりを除く（冠の無い開催は開催名なし）  ※第5版：対象開催の自動選定（select.js）。選んだ開催は下書きでページを作り、コードも発行  ※第4版：ホーム画面に追加したときのアイコン・ファビコン（public/ に置き、静的アセットとして配信）  ※第3版：ボートの公式ダウンロードの取得（boat-fetch.js）を定期実行に。管理画面に取得の状況  ※第2版：ホームに小さくロゴ（文字で再現）
+// ホワイトペーパー（wpboatkeirin.tokyo） worker.js 第7版（2026-12-08）  ※第7版：競輪の取得（keirin-fetch.js）を定期実行に、管理画面の「取得」に競輪の状況  ※第6版：競輪の開催名から場名とグレードの重なりを除く（冠の無い開催は開催名なし）  ※第5版：対象開催の自動選定（select.js）。選んだ開催は下書きでページを作り、コードも発行  ※第4版：ホーム画面に追加したときのアイコン・ファビコン（public/ に置き、静的アセットとして配信）  ※第3版：ボートの公式ダウンロードの取得（boat-fetch.js）を定期実行に。管理画面に取得の状況  ※第2版：ホームに小さくロゴ（文字で再現）
 // 構成：GitHub のリポジトリ直下に全ファイルを置き、main への push で自動デプロイ（Workers Builds）。
 //   アイコン類（public/ の中）だけは静的アセットとして配信し、それ以外のアドレスはすべてこのファイルが受け取る。
 //     /p/ページID           … 開催ページ（表のページ）。一般ユーザーが入れるのはここだけ
@@ -13,6 +13,7 @@
 import { renderPage } from './page.js';
 import ADMIN_HTML from './admin.html';
 import { BOAT_SCHEMA, BOAT_TABLES, boatTick, boatStatus } from './boat-fetch.js';
+import { KEIRIN_SCHEMA, KEIRIN_TABLES, keirinTick, keirinStatus } from './keirin-fetch.js';
 import { SELECT_SCHEMA, selectTick, selectStatus, previewCandidates, cleanKeirinName } from './select.js';
 
 // ---------------------------------------------------------------------
@@ -100,7 +101,8 @@ let schemaReady = false;
 async function ensureSchema(env) {
   if (schemaReady) return;
   const row = await env.DB.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND (name LIKE 'wp_%' OR name LIKE 'boat_%')").first();
-  if (!row || row.n < 12 + BOAT_TABLES + SELECT_SCHEMA.length) await env.DB.batch([...SCHEMA, ...BOAT_SCHEMA, ...SELECT_SCHEMA].map((q) => env.DB.prepare(q)));
+  const row2 = await env.DB.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name LIKE 'keirin_%'").first();
+  if (!row || row.n < 12 + BOAT_TABLES + SELECT_SCHEMA.length || !row2 || row2.n < KEIRIN_TABLES) await env.DB.batch([...SCHEMA, ...BOAT_SCHEMA, ...SELECT_SCHEMA, ...KEIRIN_SCHEMA].map((q) => env.DB.prepare(q)));
   // 後から足した列（第5版：wp_pages.origin＝'auto' は自動選定で作ったページ）
   const cols = (await env.DB.prepare("SELECT name FROM pragma_table_info('wp_pages')").all()).results.map((c) => c.name);
   if (!cols.includes('origin')) await env.DB.prepare('ALTER TABLE wp_pages ADD COLUMN origin TEXT').run();
@@ -179,6 +181,7 @@ export default {
       await pruneMetrics(env);
       await boatTick(env);      // 第3版：ボートの公式ダウンロードの取得
       await selectTick(env, (pick) => autoCreatePage(env, pick));      // 第5版：対象開催の自動選定
+      await keirinTick(env);      // 第7版：競輪の開催・出走表・並び予想・結果の取得
     } catch (e) {
       console.error('scheduled error:', e && e.stack ? e.stack : e);
     }
@@ -368,6 +371,13 @@ async function adminRoute(request, env, url, p, method) {
   if (m && method === 'POST') return adminNoteUrl(request, env, m[1]);
   if (method === 'GET' && p === 'materials') return adminMaterials(env, url);
   if (method === 'GET' && p === 'boat') return json({ ok: true, ...(await boatStatus(env)) });
+  if (method === 'GET' && p === 'keirin') return json({ ok: true, ...(await keirinStatus(env)) });
+  if (method === 'POST' && p === 'keirin') {
+    const b = await readBody(request);
+    if (b && typeof b.off === 'boolean') await setSetting(env, 'keirin_fetch_off', b.off ? '1' : '0');
+    if (b && b.run === true) await keirinTick(env);
+    return json({ ok: true, ...(await keirinStatus(env)) });
+  }
   if (method === 'GET' && p === 'select') return json({ ok: true, ...(await selectStatus(env)) });
   if (method === 'GET' && p === 'select/preview') return json({ ok: true, date: url.searchParams.get('date'), ...(await previewCandidates(env, YMD.test(url.searchParams.get('date') || '') ? url.searchParams.get('date') : jstDate())) });
   if (method === 'POST' && p === 'select') {

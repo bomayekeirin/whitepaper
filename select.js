@@ -10,6 +10,7 @@
 //   作ったページは下書き。コードも発行する（公開は手動。後で自動公開に切り替える：設定 auto_publish）
 
 import { VENUES as BOAT_VENUES } from './boat-parse.js';
+import { registerCup } from './keirin-fetch.js';
 
 const now = () => Math.floor(Date.now() / 1000);
 const jstDate = (ts = now()) => new Date((ts + 9 * 3600) * 1000).toISOString().slice(0, 10);
@@ -183,6 +184,7 @@ async function decide(env, date, sport, cands, createPage) {
       const pick = starters[0];
       const exist = await env.DB.prepare('SELECT id FROM wp_pages WHERE sport = ? AND venue_name = ? AND start_date = ?').bind(sport, pick.venue_name, pick.start_date).first();
       pageId = exist ? exist.id : await createPage(pick);
+      await registerCup(env, pick);      // 競輪：開催コードを登録（出走表・結果の取得に使う）
       reason = exist ? 'existing' : 'picked';
       detail = { pick: { venue: pick.venue_name, meeting: pick.meeting_name, grade: pick.grade, first_post: pick.first_post, end_date: pick.end_date }, others: starters.slice(1).map((c) => `${c.venue_name} ${c.grade} ${c.first_post || ''}`) };
     }

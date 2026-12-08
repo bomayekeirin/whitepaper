@@ -1,0 +1,230 @@
+// ホワイトペーパー keirin-fetch.js 第1版（2026-12-08）
+// 競輪の取得（WinTicket）。対象は開催ページのある開催だけ。AI は使わない。取り方は BattleBank と同じ（Worker は東京配置）。
+//   ・開催の JSON（cups/{開催コード}）：日程（schedules）とレース一覧（races）→ keirin_races。1開催1時間に1回
+//   ・出走表（fields=race,entries,players）と並び予想（fields=linePrediction）：当日・翌日のレース。発走前に2時間ごと取り直す
+//   ・結果（fields=race,entries,results,3連単・3連複・2車単と的中の組）：発走時刻を過ぎたレース。確かめた時刻の古い順
+//   ・1回の定期実行で取りに行く数は MAX_REQ まで（取得元への負担を抑える）
+
+const now = () => Math.floor(Date.now() / 1000);
+const jstDate = (ts = now()) => new Date((ts + 9 * 3600) * 1000).toISOString().slice(0, 10);
+const addDays = (ymd, n) => jstDate(Math.floor(Date.parse(ymd + 'T12:00:00+09:00') / 1000) + n * 86400);
+const API = 'https://api.winticket.jp/v1/keirin';
+const MAX_REQ = 10;
+const CUP_GAP = 3600, CARD_GAP = 7200;
+const RESULT_RETRY = [120, 300, 600, 1800];
+const BET_FIELD = { trifecta: 3, trio: 3, exacta: 2 };
+
+export const KEIRIN_SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS keirin_cups ( cup_code TEXT PRIMARY KEY, venue_id TEXT, name TEXT, start_date TEXT, end_date TEXT, fetched_at INTEGER, raw TEXT )`,
+  `CREATE TABLE IF NOT EXISTS keirin_races ( race_date TEXT NOT NULL, venue_id TEXT NOT NULL, race_no INTEGER NOT NULL, cup_code TEXT NOT NULL, day_no INTEGER, race_id TEXT, start_at INTEGER, close_at INTEGER, cancel INTEGER NOT NULL DEFAULT 0, status INTEGER, race_json TEXT, card_at INTEGER, result_checked_at INTEGER, result_tries INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (race_date, venue_id, race_no) )`,
+  `CREATE INDEX IF NOT EXISTS idx_keirin_races_cup ON keirin_races(cup_code)`,
+  `CREATE TABLE IF NOT EXISTS keirin_entries ( race_date TEXT NOT NULL, venue_id TEXT NOT NULL, race_no INTEGER NOT NULL, car_no INTEGER NOT NULL, player_id TEXT, name TEXT, prefecture TEXT, term INTEGER, class INTEGER, grp INTEGER, absent INTEGER NOT NULL DEFAULT 0, raw TEXT, PRIMARY KEY (race_date, venue_id, race_no, car_no) )`,
+  `CREATE TABLE IF NOT EXISTS keirin_lines ( race_date TEXT NOT NULL, venue_id TEXT NOT NULL, race_no INTEGER NOT NULL, line_type TEXT, lines_json TEXT, fetched_at INTEGER, PRIMARY KEY (race_date, venue_id, race_no) )`,
+  `CREATE TABLE IF NOT EXISTS keirin_results ( race_date TEXT NOT NULL, venue_id TEXT NOT NULL, race_no INTEGER NOT NULL, status TEXT NOT NULL CHECK (status IN ('settled','cancelled')), order_json TEXT, payouts_json TEXT, scratched_json TEXT, raw_results TEXT, fetched_at INTEGER NOT NULL, PRIMARY KEY (race_date, venue_id, race_no) )`,
+  `CREATE TABLE IF NOT EXISTS keirin_fetch_log ( id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, url TEXT, status INTEGER, error TEXT )`,
+];
+export const KEIRIN_TABLES = 6;
+
+async function getJson(env, url, budget) {
+  if (budget.n <= 0) return { skipped: true };
+  budget.n--;
+  let status = 0, err = null;
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(15000), headers: { 'User-Agent': 'Mozilla/5.0' } });
+    status = res.status;
+    const text = await res.text();
+    if (res.ok) {
+      try { return { ok: true, j: JSON.parse(text) }; } catch (e) { err = 'bad_json ' + text.slice(0, 80); }
+    } else err = text.slice(0, 120);
+  } catch (e) { err = String(e && e.message ? e.message : e).slice(0, 120); }
+  let where = url;
+  try { const u = new URL(url); where = u.pathname + u.search.slice(0, 80); } catch (e) { /* そのまま */ }
+  await env.DB.prepare('INSERT INTO keirin_fetch_log (at, url, status, error) VALUES (?, ?, ?, ?)').bind(now(), where, status, err).run();
+  return { ok: false, status, err };
+}
+
+const d8 = (s) => `${String(s).slice(0, 4)}-${String(s).slice(4, 6)}-${String(s).slice(6, 8)}`;
+
+// 1. 開催の JSON → レース一覧
+async function refreshCups(env, budget) {
+  const today = jstDate();
+  const pages = (await env.DB.prepare(
+    "SELECT DISTINCT venue_code AS venue_id, start_date, end_date FROM wp_pages WHERE sport = 'keirin' AND status != 'closed' AND end_date >= ? AND start_date <= ? AND venue_code IS NOT NULL"
+  ).bind(addDays(today, -1), addDays(today, 1)).all()).results;
+  for (const p of pages) {
+    // 開催コードは、自動選定で作ったページなら wp_auto_picks の選定時に取った開催 JSON の cup（keirin_cups に無ければ開催一覧から探す）
+    let cup = await env.DB.prepare('SELECT * FROM keirin_cups WHERE venue_id = ? AND start_date = ?').bind(p.venue_id, p.start_date).first();
+    if (!cup) cup = await findCup(env, p.venue_id, p.start_date, budget);
+    if (!cup) continue;
+    if (cup.fetched_at && cup.fetched_at > now() - CUP_GAP) continue;
+    const r = await getJson(env, `${API}/cups/${cup.cup_code}?pfm=web`, budget);
+    if (!r.ok) continue;
+    const j = r.j;
+    const sch = (j.schedules || []).slice().sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    const byId = new Map(sch.map((s, i) => [s.id, { date: d8(s.date), day: Number(s.day) || i + 1 }]));
+    const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.floor(v) : null);
+    const stmts = [env.DB.prepare('UPDATE keirin_cups SET name = ?, start_date = ?, end_date = ?, fetched_at = ? WHERE cup_code = ?')
+      .bind((j.cup && j.cup.name) || cup.name, sch.length ? d8(sch[0].date) : cup.start_date, sch.length ? d8(sch[sch.length - 1].date) : cup.end_date, now(), cup.cup_code)];
+    for (const race of j.races || []) {
+      const s = byId.get(race.scheduleId);
+      if (!s || !Number.isInteger(race.number)) continue;
+      stmts.push(env.DB.prepare(
+        `INSERT INTO keirin_races (race_date, venue_id, race_no, cup_code, day_no, race_id, start_at, close_at, cancel, status, race_json) VALUES (?,?,?,?,?,?,?,?,?,?,?)
+         ON CONFLICT(race_date, venue_id, race_no) DO UPDATE SET cup_code = excluded.cup_code, day_no = excluded.day_no, race_id = excluded.race_id, start_at = excluded.start_at,
+           close_at = excluded.close_at, cancel = excluded.cancel, status = excluded.status, race_json = excluded.race_json`
+      ).bind(s.date, p.venue_id, race.number, cup.cup_code, s.day, race.id == null ? null : String(race.id), num(race.startAt), num(race.closeAt), race.cancel ? 1 : 0, num(race.status), JSON.stringify(race).slice(0, 4000)));
+    }
+    await env.DB.batch(stmts);
+  }
+}
+
+// 開催コードが分からない開催（選定より前に作ったページ・手動で作ったページ）：開催一覧のページのリンクから探す（1時間に1回まで）
+async function findCup(env, venueId, startDate, budget) {
+  const key = 'keirin_findcup_' + venueId + '_' + startDate;
+  const last = await env.DB.prepare('SELECT value FROM wp_settings WHERE name = ?').bind(key).first();
+  if (last && Number(last.value) > now() - 3600) return null;
+  await env.DB.prepare('INSERT OR REPLACE INTO wp_settings (name, value) VALUES (?, ?)').bind(key, String(now())).run();
+  if (budget.n < 2) return null;
+  budget.n--;
+  let html = '';
+  try {
+    const res = await fetch('https://www.winticket.jp/keirin', { signal: AbortSignal.timeout(15000), headers: { 'User-Agent': 'Mozilla/5.0' } });
+    if (!res.ok) return null;
+    html = await res.text();
+  } catch (e) { return null; }
+  const codes = [...new Set([...html.matchAll(new RegExp('href="/keirin/' + venueId + '/(?:racecard|raceresult)/(\\d+)', 'g'))].map((m) => m[1]))];
+  for (const code of codes) {
+    const r = await getJson(env, `${API}/cups/${code}?pfm=web`, budget);
+    if (!r.ok) continue;
+    const sch = (r.j.schedules || []).map((x) => String(x.date)).sort();
+    if (sch.length && d8(sch[0]) === startDate) {
+      await env.DB.prepare('INSERT OR IGNORE INTO keirin_cups (cup_code, venue_id, name, start_date, end_date) VALUES (?,?,?,?,?)')
+        .bind(code, venueId, (r.j.cup && r.j.cup.name) || null, startDate, d8(sch[sch.length - 1])).run();
+      return env.DB.prepare('SELECT * FROM keirin_cups WHERE cup_code = ?').bind(code).first();
+    }
+  }
+  return null;
+}
+
+// 自動選定で開催を選んだときに、開催コードを登録する（select.js から呼ぶ）
+export async function registerCup(env, pick) {
+  if (pick.sport !== 'keirin' || !pick.src) return;
+  await env.DB.prepare('INSERT INTO keirin_cups (cup_code, venue_id, name, start_date, end_date) VALUES (?,?,?,?,?) ON CONFLICT(cup_code) DO NOTHING')
+    .bind(String(pick.src), pick.venue_code, pick.meeting_name || null, pick.start_date, pick.end_date).run();
+}
+
+const raceUrl = (r, fields) => `${API}/cups/${r.cup_code}/schedules/${r.day_no}/races/${r.race_no}?fields=${fields}&pfm=web`;
+
+// 2. 出走表と並び予想
+async function refreshCards(env, budget) {
+  const t = now(), today = jstDate(t);
+  const due = (await env.DB.prepare(
+    `SELECT * FROM keirin_races WHERE race_date IN (?, ?) AND cancel = 0 AND (start_at IS NULL OR start_at > ?) AND (card_at IS NULL OR card_at < ?)
+      ORDER BY card_at IS NOT NULL, start_at LIMIT 4`
+  ).bind(today, addDays(today, 1), t, t - CARD_GAP).all()).results;
+  for (const r of due) {
+    if (budget.n < 2) break;
+    const c = await getJson(env, raceUrl(r, 'race,entries,players'), budget);
+    if (!c.ok) continue;
+    const j = c.j;
+    const players = new Map((j.players || []).map((pl) => [pl.id, pl]));
+    const stmts = [env.DB.prepare('DELETE FROM keirin_entries WHERE race_date = ? AND venue_id = ? AND race_no = ?').bind(r.race_date, r.venue_id, r.race_no)];
+    for (const e of j.entries || []) {
+      if (!Number.isInteger(e.number)) continue;
+      const pl = players.get(e.playerId) || {};
+      stmts.push(env.DB.prepare('INSERT INTO keirin_entries (race_date, venue_id, race_no, car_no, player_id, name, prefecture, term, class, grp, absent, raw) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
+        .bind(r.race_date, r.venue_id, r.race_no, e.number, e.playerId == null ? null : String(e.playerId), typeof pl.name === 'string' ? pl.name : null,
+          typeof pl.prefecture === 'string' ? pl.prefecture : null, Number.isInteger(pl.term) ? pl.term : null, Number.isInteger(pl.class) ? pl.class : null,
+          Number.isInteger(pl.group) ? pl.group : null, e.absent ? 1 : 0, JSON.stringify({ entry: e, player: pl }).slice(0, 4000)));
+    }
+    if (j.race) stmts.push(env.DB.prepare('UPDATE keirin_races SET race_json = ?, cancel = ?, status = ? WHERE race_date = ? AND venue_id = ? AND race_no = ?')
+      .bind(JSON.stringify(j.race).slice(0, 4000), j.race.cancel ? 1 : 0, Number.isFinite(j.race.status) ? j.race.status : null, r.race_date, r.venue_id, r.race_no));
+    const l = await getJson(env, raceUrl(r, 'linePrediction'), budget);
+    if (l.ok && l.j && l.j.linePrediction) {
+      const lp = l.j.linePrediction;
+      const lines = Array.isArray(lp.lines) ? lp.lines.map((ln) => (ln.entries || []).flatMap((x) => x.numbers || [])) : null;
+      stmts.push(env.DB.prepare('INSERT OR REPLACE INTO keirin_lines (race_date, venue_id, race_no, line_type, lines_json, fetched_at) VALUES (?,?,?,?,?,?)')
+        .bind(r.race_date, r.venue_id, r.race_no, typeof lp.lineType === 'string' ? lp.lineType : null, JSON.stringify(lines), now()));
+    }
+    stmts.push(env.DB.prepare('UPDATE keirin_races SET card_at = ? WHERE race_date = ? AND venue_id = ? AND race_no = ?').bind(now(), r.race_date, r.venue_id, r.race_no));
+    await env.DB.batch(stmts);
+  }
+}
+
+// 3. 結果（BattleBank の fetchResult と同じ読み方。着順の一覧が空なら、2車単と3連複の的中から1〜3着を組み立てる）
+async function refreshResults(env, budget) {
+  const t = now();
+  const due = (await env.DB.prepare(
+    `SELECT r.* FROM keirin_races r LEFT JOIN keirin_results x ON x.race_date = r.race_date AND x.venue_id = r.venue_id AND x.race_no = r.race_no
+      WHERE x.race_date IS NULL AND r.race_date >= ? AND (r.start_at <= ? OR r.cancel = 1) AND (r.result_checked_at IS NULL OR r.result_checked_at < ?)
+      ORDER BY COALESCE(r.result_checked_at, 0), r.start_at LIMIT 4`
+  ).bind(addDays(jstDate(t), -3), t, t - 60).all()).results;
+  for (const r of due) {
+    if (budget.n < 1) break;
+    const fields = ['race', 'entries', 'results', ...Object.keys(BET_FIELD).flatMap((b) => [b, b + 'WinningOddsIds'])].join(',');
+    const g = await getJson(env, raceUrl(r, fields), budget);
+    const tries = (r.result_tries || 0) + 1;
+    const wait = RESULT_RETRY[Math.min(tries - 1, RESULT_RETRY.length - 1)];
+    const mark = env.DB.prepare('UPDATE keirin_races SET result_checked_at = ?, result_tries = ? WHERE race_date = ? AND venue_id = ? AND race_no = ?')
+      .bind(t + wait - 60, tries, r.race_date, r.venue_id, r.race_no);
+    if (!g.ok || !g.j || !g.j.race) { await mark.run(); continue; }
+    const j = g.j;
+    const scratched = (j.entries || []).filter((e) => e && e.absent && Number.isInteger(e.number)).map((e) => e.number);
+    if (j.race.cancel) {
+      await env.DB.batch([mark, env.DB.prepare("INSERT OR REPLACE INTO keirin_results (race_date, venue_id, race_no, status, scratched_json, fetched_at) VALUES (?,?,?,'cancelled',?,?)")
+        .bind(r.race_date, r.venue_id, r.race_no, JSON.stringify(scratched), t)]);
+      continue;
+    }
+    if (j.race.status !== 3) { await mark.run(); continue; }
+    const winsOf = (bet) => {
+      const ids = j[bet + 'WinningOddsIds'];
+      if (!Array.isArray(ids) || !ids.length) return null;
+      const wins = (j[bet] || []).filter((x) => x && ids.includes(x.id));
+      return wins.length === ids.length ? wins : null;
+    };
+    const payouts = {};
+    let complete = true;
+    for (const [bet, n] of Object.entries(BET_FIELD)) {
+      const wins = winsOf(bet);
+      if (!wins) { complete = false; continue; }
+      payouts[bet] = wins.filter((x) => Array.isArray(x.key) && x.key.length === n && x.payoffUnitPrice > 0)
+        .map((x) => ({ combination: (bet === 'trio' ? x.key.slice().sort((a, b) => a - b) : x.key).join('-'), payout_yen: Math.floor(x.payoffUnitPrice), popularity: Number.isInteger(x.popularityOrder) ? x.popularityOrder : null }));
+    }
+    if (!complete && tries < 6) { await mark.run(); continue; }      // 払戻がそろうまで待つ（6回まで）
+    const carOf = new Map((j.entries || []).map((e) => [e.playerId, e.number]));
+    let order = (j.results || []).filter((x) => x && Number.isInteger(x.order) && x.order >= 1 && Number.isInteger(carOf.get(x.playerId)))
+      .sort((a, b) => a.order - b.order).map((x) => ({ order: x.order, car: carOf.get(x.playerId) }));
+    if (!order.length && payouts.exacta && payouts.exacta[0]) {
+      const top2 = payouts.exacta[0].combination.split('-').map(Number);
+      order = [{ order: 1, car: top2[0] }, { order: 2, car: top2[1] }];
+      const t3 = payouts.trio && payouts.trio.map((p) => p.combination.split('-').map(Number)).find((k) => k.includes(top2[0]) && k.includes(top2[1]));
+      const third = t3 && t3.find((n) => n !== top2[0] && n !== top2[1]);
+      if (third) order.push({ order: 3, car: third });
+    }
+    await env.DB.batch([mark, env.DB.prepare("INSERT OR REPLACE INTO keirin_results (race_date, venue_id, race_no, status, order_json, payouts_json, scratched_json, raw_results, fetched_at) VALUES (?,?,?,'settled',?,?,?,?,?)")
+      .bind(r.race_date, r.venue_id, r.race_no, JSON.stringify(order), JSON.stringify(payouts), JSON.stringify(scratched), JSON.stringify(j.results || []).slice(0, 4000), t)]);
+  }
+}
+
+export async function keirinTick(env) {
+  const off = await env.DB.prepare("SELECT value FROM wp_settings WHERE name = 'keirin_fetch_off'").first();
+  if (off && off.value === '1') return;
+  const budget = { n: MAX_REQ };
+  await refreshCups(env, budget);
+  await refreshResults(env, budget);
+  await refreshCards(env, budget);
+  if (Math.random() < 0.01) await env.DB.prepare('DELETE FROM keirin_fetch_log WHERE at < ?').bind(now() - 14 * 86400).run();
+}
+
+export async function keirinStatus(env) {
+  const today = jstDate();
+  const cups = (await env.DB.prepare('SELECT cup_code, venue_id, name, start_date, end_date, fetched_at FROM keirin_cups WHERE end_date >= ? ORDER BY start_date').bind(addDays(today, -2)).all()).results;
+  const races = (await env.DB.prepare(
+    `SELECT r.race_date, r.venue_id, COUNT(*) AS races, SUM(CASE WHEN r.card_at IS NOT NULL THEN 1 ELSE 0 END) AS cards,
+       SUM(CASE WHEN x.race_date IS NOT NULL THEN 1 ELSE 0 END) AS results
+     FROM keirin_races r LEFT JOIN keirin_results x ON x.race_date = r.race_date AND x.venue_id = r.venue_id AND x.race_no = r.race_no
+     WHERE r.race_date >= ? GROUP BY r.race_date, r.venue_id ORDER BY r.race_date, r.venue_id`
+  ).bind(addDays(today, -2)).all()).results;
+  const errors = (await env.DB.prepare('SELECT at, url, status, error FROM keirin_fetch_log ORDER BY id DESC LIMIT 10').all()).results;
+  return { cups, races, errors };
+}
