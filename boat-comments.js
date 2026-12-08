@@ -32,7 +32,7 @@ export const BOAT_COMMENT_SOURCES = {
 };
 
 // 前日予想 PDF の様式を確かめた場（2026-12-08：とこなめで42人分を確認。若松は同じ様式の見本〈検索結果〉から。下関・多摩川・三国・尼崎は別の様式で未対応）
-export const PDF_VENUES = { '08': 'https://www.boatrace-tokoname.jp', '20': 'https://www.wmb.jp' };
+export const PDF_VENUES = { '08': 'https://www.boatrace-tokoname.jp', '20': 'https://www.wmb.jp', '10': 'https://www.boatrace-mikuni.jp', '19': 'https://www.boatrace-shimonoseki.jp' };      // 10・19 は様式B（tools/boat_pdf.py 第2版）
 
 export const BOAT_COMMENT_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS boat_comments ( race_date TEXT NOT NULL, jcd TEXT NOT NULL, reg_no INTEGER NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL, src TEXT NOT NULL, extra TEXT, fetched_at INTEGER NOT NULL, PRIMARY KEY (race_date, jcd, reg_no, kind, src) )`,
