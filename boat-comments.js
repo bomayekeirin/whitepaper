@@ -1,4 +1,4 @@
-// ホワイトペーパー boat-comments.js 第1版（2026-12-08）
+// ホワイトペーパー boat-comments.js 第2版（2026-12-08）  ※第2版：前日予想 PDF のコメント（GitHub Actions の Python で読み、/api/collector/… で受け取る）
 // ボートの選手コメント。公式（boatrace.jp）に無いため、各場の公式サイトなどから場ごとに読む（2026-12-08 ボンバイエ「やれるだけやって」）。
 //   発言は手を加えずに保存する（要約はリトル）。対象は開催ページのある節だけ。AI は使わない。
 //   読み方（場ごと。2026-12-08 実測）：
@@ -7,6 +7,8 @@
 //               12/8 時点でコメントが入っていたのは尼崎だけ（ほかの場は欄が無いか空。入れば取れる）
 //     mikuni … 三国の専属記者のページ（mikuniks-web.jp/races/R）。その日の各レースの選手コメント（その日の分だけ見られる）
 //     omura  … 大村の「全選手コメント・モーター評価一覧」（omurakyotei.jp/yosou/comment.php）。節の全選手。前日のコメントと、赤字のレース後のコメント、モーターの点数（1〜7）
+//     pdf    … 各場サイトの前日予想 PDF（/uploads/cdn/pdf/z_yosou/YYYYMMDD.pdf）。コメント欄の書体が PDF に登録されておらず Worker の pdf.js では読めないため、
+//               GitHub Actions（tools/boat_pdf.py、pdfplumber）で読み、POST /api/collector/boat-comments に送る。様式が確かめられた場だけ（PDF_VENUES）
 //   取り違え防止：その日の番組（B）に載っている選手のコメントだけ保存する
 //   kind：zenjitsu（前日）／toujitsu（当日）／comment（区分なし）／after（レース後）
 
@@ -28,6 +30,9 @@ export const BOAT_COMMENT_SOURCES = {
   '05': ['cms'], '06': ['cms'], '08': ['cms'], '09': ['cms'], '10': ['cms', 'mikuni'], '13': ['cms'],
   '18': ['cms'], '19': ['cms'], '20': ['cms'], '21': ['cms'], '24': ['omura'],
 };
+
+// 前日予想 PDF の様式を確かめた場（2026-12-08：とこなめで42人分を確認。若松は同じ様式の見本〈検索結果〉から。下関・多摩川・三国・尼崎は別の様式で未対応）
+export const PDF_VENUES = { '08': 'https://www.boatrace-tokoname.jp', '20': 'https://www.wmb.jp' };
 
 export const BOAT_COMMENT_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS boat_comments ( race_date TEXT NOT NULL, jcd TEXT NOT NULL, reg_no INTEGER NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL, src TEXT NOT NULL, extra TEXT, fetched_at INTEGER NOT NULL, PRIMARY KEY (race_date, jcd, reg_no, kind, src) )`,
@@ -98,7 +103,7 @@ export function parseOmura(html) {
 }
 
 // ---- 定期実行
-async function save(env, date, jcd, src, items, raceNo, status) {
+export async function save(env, date, jcd, src, items, raceNo, status) {
   const t = now();
   // その日の番組（B）に載っている選手だけ残す（別の節のページを読んだときの取り違えを防ぐ）。番組がまだ無いときはそのまま
   const regs = new Set((await env.DB.prepare('SELECT DISTINCT reg_no FROM boat_entries WHERE race_date = ? AND jcd = ?').bind(date, jcd).all()).results.map((x) => x.reg_no));
@@ -173,4 +178,33 @@ export async function boatCommentStatus(env) {
     `SELECT s.race_date, s.jcd, s.src, COUNT(*) AS pages, SUM(s.got) AS got, MAX(s.checked_at) AS last, GROUP_CONCAT(DISTINCT s.status) AS status
        FROM boat_comment_state s WHERE s.race_date >= ? GROUP BY s.race_date, s.jcd, s.src ORDER BY s.race_date, s.jcd`
   ).bind(addDays(today, -2)).all()).results;
+}
+
+// ---- GitHub Actions（tools/boat_pdf.py）向け
+// 取りに行く PDF：開催ページのある節の当日・翌日分。3時間以内に読めたものは除く
+export async function pdfTargets(env) {
+  const t = now(), today = jstDate(t), tomorrow = addDays(today, 1);
+  const pages = (await env.DB.prepare(
+    `SELECT DISTINCT venue_code AS jcd, start_date, end_date FROM wp_pages WHERE sport = 'boat' AND status != 'closed' AND end_date >= ? AND start_date <= ?`
+  ).bind(today, tomorrow).all()).results;
+  const out = [];
+  for (const p of pages) {
+    if (!PDF_VENUES[p.jcd]) continue;
+    for (const d of [today, tomorrow]) {
+      if (d < p.start_date || d > p.end_date) continue;
+      const st = await env.DB.prepare("SELECT checked_at, got FROM boat_comment_state WHERE race_date = ? AND jcd = ? AND src = 'pdf' AND race_no = 0").bind(d, p.jcd).first();
+      if (st && st.got > 0 && st.checked_at > t - 3 * 3600) continue;
+      out.push({ jcd: p.jcd, race_date: d, pdf_url: `${PDF_VENUES[p.jcd]}/uploads/cdn/pdf/z_yosou/${ymd8(d)}.pdf` });
+    }
+  }
+  return out;
+}
+// 受け取り：{ jcd, race_date, status, items:[{reg_no, kind, text}] }
+export async function saveCollected(env, b) {
+  if (!b || !/^\d{2}$/.test(String(b.jcd || '')) || !/^\d{4}-\d{2}-\d{2}$/.test(String(b.race_date || ''))) return { ok: false, code: 'bad_target' };
+  const items = (Array.isArray(b.items) ? b.items : []).slice(0, 200)
+    .filter((x) => x && /^\d{4}$/.test(String(x.reg_no)) && typeof x.text === 'string' && x.text.trim())
+    .map((x) => ({ reg_no: Number(x.reg_no), kind: ['zenjitsu', 'toujitsu', 'comment', 'after'].includes(x.kind) ? x.kind : 'comment', text: x.text.trim() }));
+  await save(env, b.race_date, b.jcd, 'pdf', items, 0, String(b.status || 'ok').slice(0, 40));
+  return { ok: true, received: items.length };
 }

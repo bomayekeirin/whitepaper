@@ -350,6 +350,13 @@ function hookView() {
       };
       cl.appendChild(lb);
     });
+    var cc = document.createElement('div'); cc.className = 'card'; cc.innerHTML = '<h2>収集用トークン（GitHub Actions）</h2><div class="muted">ボートの前日予想 PDF のコメントを読む定期処理（GitHub のリポジトリの Actions）が使う。発行したら、GitHub のリポジトリの Settings → Secrets and variables → Actions に WP_COLLECTOR_TOKEN という名前で登録する。</div>'; main.appendChild(cc);
+    api('collector').then(function (C) {
+      cc.insertAdjacentHTML('beforeend', '<div style="margin-top:6px">トークン：' + (C.issued ? '発行済み' : '未発行') + '</div>');
+      var cbt = document.createElement('button'); cbt.className = 's'; cbt.textContent = C.issued ? 'トークンを発行し直す' : 'トークンを発行';
+      cbt.onclick = function () { if (C.issued && !confirm('今のトークンは使えなくなります。発行し直しますか？')) return; api('collector', { method: 'POST', body: {} }).then(function (r) { copyBlock(cc, 'トークン（この画面でだけ表示。GitHub に登録する）', r.token); cbt.remove(); }); };
+      cc.appendChild(cbt);
+    });
     var c2 = document.createElement('div'); c2.className = 'card';
     c2.innerHTML = '<h2>今日の素材</h2><div id="ml" class="muted">読み込み中</div>';
     main.appendChild(c2);

@@ -1,4 +1,4 @@
-// ホワイトペーパー（wpboatkeirin.tokyo） worker.js 第11版（2026-12-08）  ※第11版：買い目の記録・結果照合・累積の集計（bets.js。/api/hook/bets、管理画面の買い目と成績）  ※第10版：ボートの選手コメント（boat-comments.js。各場サイトから）  ※第9版：リトルが取りに来る置き場（little.js。/api/little/…、リトル用トークン）。競輪の選手コメントの取得（keirin-fetch.js 第3版）  ※第8版：天気の加筆（weather.js）。記事に加筆の行（wp_article_lines）  ※第7版：競輪の取得（keirin-fetch.js）を定期実行に、管理画面の「取得」に競輪の状況  ※第6版：競輪の開催名から場名とグレードの重なりを除く（冠の無い開催は開催名なし）  ※第5版：対象開催の自動選定（select.js）。選んだ開催は下書きでページを作り、コードも発行  ※第4版：ホーム画面に追加したときのアイコン・ファビコン（public/ に置き、静的アセットとして配信）  ※第3版：ボートの公式ダウンロードの取得（boat-fetch.js）を定期実行に。管理画面に取得の状況  ※第2版：ホームに小さくロゴ（文字で再現）
+// ホワイトペーパー（wpboatkeirin.tokyo） worker.js 第12版（2026-12-08）  ※第12版：/api/collector/…（GitHub Actions で読んだボートの前日予想 PDF のコメントの受け取り。収集用トークン）  ※第11版：買い目の記録・結果照合・累積の集計（bets.js。/api/hook/bets、管理画面の買い目と成績）  ※第10版：ボートの選手コメント（boat-comments.js。各場サイトから）  ※第9版：リトルが取りに来る置き場（little.js。/api/little/…、リトル用トークン）。競輪の選手コメントの取得（keirin-fetch.js 第3版）  ※第8版：天気の加筆（weather.js）。記事に加筆の行（wp_article_lines）  ※第7版：競輪の取得（keirin-fetch.js）を定期実行に、管理画面の「取得」に競輪の状況  ※第6版：競輪の開催名から場名とグレードの重なりを除く（冠の無い開催は開催名なし）  ※第5版：対象開催の自動選定（select.js）。選んだ開催は下書きでページを作り、コードも発行  ※第4版：ホーム画面に追加したときのアイコン・ファビコン（public/ に置き、静的アセットとして配信）  ※第3版：ボートの公式ダウンロードの取得（boat-fetch.js）を定期実行に。管理画面に取得の状況  ※第2版：ホームに小さくロゴ（文字で再現）
 // 構成：GitHub のリポジトリ直下に全ファイルを置き、main への push で自動デプロイ（Workers Builds）。
 //   アイコン類（public/ の中）だけは静的アセットとして配信し、それ以外のアドレスはすべてこのファイルが受け取る。
 //     /p/ページID           … 開催ページ（表のページ）。一般ユーザーが入れるのはここだけ
@@ -16,7 +16,7 @@ import { renderPage } from './page.js';
 import ADMIN_HTML from './admin.html';
 import { BOAT_SCHEMA, BOAT_TABLES, boatTick, boatStatus } from './boat-fetch.js';
 import { WEATHER_SCHEMA, weatherTick } from './weather.js';
-import { BOAT_COMMENT_SCHEMA, boatCommentTick, boatCommentStatus } from './boat-comments.js';
+import { BOAT_COMMENT_SCHEMA, boatCommentTick, boatCommentStatus, pdfTargets, saveCollected } from './boat-comments.js';
 import { KEIRIN_SCHEMA, KEIRIN_TABLES, keirinTick, keirinStatus } from './keirin-fetch.js';
 import { littleMeetings, littleMeeting } from './little.js';
 import { BETS_SCHEMA, addBets, settleTick, listBets, betStats } from './bets.js';
@@ -230,6 +230,8 @@ async function route(request, env, url, ctx) {
   // lhh（Muse）からの素材
   if (path === '/api/hook/materials' && method === 'POST') return hookMaterials(request, env, url);
   if (path === '/api/hook/bets' && method === 'POST') return hookBets(request, env, url);
+  // GitHub Actions（tools/boat_pdf.py）からの収集
+  if (path.startsWith('/api/collector/')) return collectorRoute(request, env, url, path.slice('/api/collector/'.length), method);
   // リトル（lhh）が取りに来る置き場
   if (path.startsWith('/api/little/') && method === 'GET') return littleRoute(request, env, url, path.slice('/api/little/'.length));
 
@@ -421,6 +423,13 @@ async function adminRoute(request, env, url, p, method) {
   if (method === 'POST' && p === 'bets') { const r = await addBets(env, await readBody(request, 30000), 'admin'); return json(r, r.ok ? 200 : 400); }
   if (method === 'GET' && p === 'stats') return json(await betStats(env, Object.fromEntries(url.searchParams)));
   if (method === 'POST' && p === 'settle') { await settleTick(env); return json({ ok: true }); }
+  if (method === 'GET' && p === 'collector') { let c = null; try { c = JSON.parse((await getSetting(env, 'collector')) || 'null'); } catch (e) { c = null; } return json({ ok: true, issued: !!(c && c.hash), issued_at: c && c.hash ? c.at : null }); }
+  if (method === 'POST' && p === 'collector') {
+    const token = 'wpc_' + rid(40, 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789');
+    await setSetting(env, 'collector', JSON.stringify({ hash: await sha256hex('wpc|' + token), at: now() }));
+    await adminLog(env, 'collector_issue');
+    return json({ ok: true, token });
+  }
   if (method === 'GET' && p === 'little') return adminLittleInfo(env, url);
   if (method === 'POST' && p === 'little') return adminLittleIssue(request, env, url);
   if (method === 'GET' && p === 'hook') return adminHookInfo(env, url);
@@ -696,6 +705,19 @@ async function littleRoute(request, env, url, p) {
     if (qd && (qd < page.start_date || qd > page.end_date)) return json({ ok: false, code: 'date_out_of_range' }, 400);
     return json(await littleMeeting(env, page, qd || null));
   }
+  return json({ ok: false, code: 'not_found' }, 404);
+}
+async function collectorRoute(request, env, url, p, method) {
+  const limited = await rateLimit(request, env, 'RL_WRITE');
+  if (limited) return limited;
+  const mm = /^Bearer\s+(\S+)$/i.exec(request.headers.get('Authorization') || '');
+  if (!mm) return json({ ok: false, code: 'token_missing' }, 401);
+  let c = null;
+  try { c = JSON.parse((await getSetting(env, 'collector')) || 'null'); } catch (e) { c = null; }
+  if (!c || !c.hash || c.hash !== (await sha256hex('wpc|' + mm[1]))) return json({ ok: false, code: 'token_invalid' }, 401);
+  await ensureSchema(env);
+  if (p === 'targets' && method === 'GET') return json({ ok: true, targets: await pdfTargets(env) });
+  if (p === 'boat-comments' && method === 'POST') { const r = await saveCollected(env, await readBody(request, 200000)); return json(r, r.ok ? 200 : 400); }
   return json({ ok: false, code: 'not_found' }, 404);
 }
 async function adminLittleInfo(env, url) {
