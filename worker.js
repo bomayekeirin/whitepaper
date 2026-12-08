@@ -1,4 +1,4 @@
-// ホワイトペーパー（wpboatkeirin.tokyo） worker.js 第24版（2026-12-09）  ※第24版：ボートの過去結果の出口 /api/little/boat-history（boat-history.js）  ※第23版：WinTicket を使う定期処理（自動選定・競輪の取得・過去結果DB）を、自分自身へのサービス連携の fetch で動かす（定期実行は配置の指定〈東京〉が効かず、国外の拠点で動くと 477 になるため）  ※第22版：ボートの締切前オッズ（boat-odds.js）  ※第21版：競輪の過去結果DB（hist.js。Brain の CSV の取り込み、不足分の WinTicket 取得、/api/little/history）  ※第20版：トークンの照合の前に、見えない文字（ゼロ幅・改行・空白）と前後の引用符を取り除く（コピー時に2文字混ざって照合できなかったため）  ※第19版：/api/hook/ping の token_invalid に、受け取った値の頭4文字と長さだけを添える（値そのものは出さない。連携の不具合の切り分け用）  ※第18版：/api/hook/… に GET（トークンの確認だけ。連携先の登録時の確認用）  ※第17版：選手コメントをページにそのまま載せる（comment-post.js。停止は comment_post_off）  ※第16版：リトルからの記事の加筆 POST /api/hook/articles（素材と同じトークン。event_id で二重を防ぐ）  ※第15版：ボートの直前情報と前検タイム（boat-before.js）  ※第14版：自動公開の切り替え（設定 auto_publish。オンなら自動選定で作ったページをすぐ公開）  ※第13版：X 配信用サムネイル（thumb.js。/og/ページID/YYYYMMDD.png）、開催ページに og:image、robots.txt で X のカード取得だけ許可  ※第12版：/api/collector/…（GitHub Actions で読んだボートの前日予想 PDF のコメントの受け取り。収集用トークン）  ※第11版：買い目の記録・結果照合・累積の集計（bets.js。/api/hook/bets、管理画面の買い目と成績）  ※第10版：ボートの選手コメント（boat-comments.js。各場サイトから）  ※第9版：リトルが取りに来る置き場（little.js。/api/little/…、リトル用トークン）。競輪の選手コメントの取得（keirin-fetch.js 第3版）  ※第8版：天気の加筆（weather.js）。記事に加筆の行（wp_article_lines）  ※第7版：競輪の取得（keirin-fetch.js）を定期実行に、管理画面の「取得」に競輪の状況  ※第6版：競輪の開催名から場名とグレードの重なりを除く（冠の無い開催は開催名なし）  ※第5版：対象開催の自動選定（select.js）。選んだ開催は下書きでページを作り、コードも発行  ※第4版：ホーム画面に追加したときのアイコン・ファビコン（public/ に置き、静的アセットとして配信）  ※第3版：ボートの公式ダウンロードの取得（boat-fetch.js）を定期実行に。管理画面に取得の状況  ※第2版：ホームに小さくロゴ（文字で再現）
+// ホワイトペーパー（wpboatkeirin.tokyo） worker.js 第25版（2026-12-09）  ※第25版：X のポストの置き場（posts.js。POST /api/hook/posts、管理画面「ポスト」、/api/little/posts）  ※第24版：ボートの過去結果の出口 /api/little/boat-history（boat-history.js）  ※第23版：WinTicket を使う定期処理（自動選定・競輪の取得・過去結果DB）を、自分自身へのサービス連携の fetch で動かす（定期実行は配置の指定〈東京〉が効かず、国外の拠点で動くと 477 になるため）  ※第22版：ボートの締切前オッズ（boat-odds.js）  ※第21版：競輪の過去結果DB（hist.js。Brain の CSV の取り込み、不足分の WinTicket 取得、/api/little/history）  ※第20版：トークンの照合の前に、見えない文字（ゼロ幅・改行・空白）と前後の引用符を取り除く（コピー時に2文字混ざって照合できなかったため）  ※第19版：/api/hook/ping の token_invalid に、受け取った値の頭4文字と長さだけを添える（値そのものは出さない。連携の不具合の切り分け用）  ※第18版：/api/hook/… に GET（トークンの確認だけ。連携先の登録時の確認用）  ※第17版：選手コメントをページにそのまま載せる（comment-post.js。停止は comment_post_off）  ※第16版：リトルからの記事の加筆 POST /api/hook/articles（素材と同じトークン。event_id で二重を防ぐ）  ※第15版：ボートの直前情報と前検タイム（boat-before.js）  ※第14版：自動公開の切り替え（設定 auto_publish。オンなら自動選定で作ったページをすぐ公開）  ※第13版：X 配信用サムネイル（thumb.js。/og/ページID/YYYYMMDD.png）、開催ページに og:image、robots.txt で X のカード取得だけ許可  ※第12版：/api/collector/…（GitHub Actions で読んだボートの前日予想 PDF のコメントの受け取り。収集用トークン）  ※第11版：買い目の記録・結果照合・累積の集計（bets.js。/api/hook/bets、管理画面の買い目と成績）  ※第10版：ボートの選手コメント（boat-comments.js。各場サイトから）  ※第9版：リトルが取りに来る置き場（little.js。/api/little/…、リトル用トークン）。競輪の選手コメントの取得（keirin-fetch.js 第3版）  ※第8版：天気の加筆（weather.js）。記事に加筆の行（wp_article_lines）  ※第7版：競輪の取得（keirin-fetch.js）を定期実行に、管理画面の「取得」に競輪の状況  ※第6版：競輪の開催名から場名とグレードの重なりを除く（冠の無い開催は開催名なし）  ※第5版：対象開催の自動選定（select.js）。選んだ開催は下書きでページを作り、コードも発行  ※第4版：ホーム画面に追加したときのアイコン・ファビコン（public/ に置き、静的アセットとして配信）  ※第3版：ボートの公式ダウンロードの取得（boat-fetch.js）を定期実行に。管理画面に取得の状況  ※第2版：ホームに小さくロゴ（文字で再現）
 // 構成：GitHub のリポジトリ直下に全ファイルを置き、main への push で自動デプロイ（Workers Builds）。
 //   アイコン類（public/ の中）だけは静的アセットとして配信し、それ以外のアドレスはすべてこのファイルが受け取る。
 //     /p/ページID           … 開催ページ（表のページ）。一般ユーザーが入れるのはここだけ
@@ -26,6 +26,7 @@ import { COMMENT_POST_SCHEMA, commentPostTick } from './comment-post.js';
 import { BOAT_BEFORE_SCHEMA, boatBeforeTick } from './boat-before.js';
 import { BOAT_ODDS_SCHEMA, boatOddsTick } from './boat-odds.js';
 import { littleBoatHistory, littleBoatHistorySummary } from './boat-history.js';
+import { POSTS_SCHEMA, savePosts, adminPosts, adminPostAction, littlePosts } from './posts.js';
 import { HIST_SCHEMA, HIST_TABLES, histTick, histStatus, histRetrySkips, importCsvRows, littleHistory, littleHistorySummary } from './hist.js';
 import { BETS_SCHEMA, addBets, settleTick, listBets, betStats } from './bets.js';
 import { SELECT_SCHEMA, selectTick, selectStatus, previewCandidates, cleanKeirinName } from './select.js';
@@ -117,7 +118,7 @@ async function ensureSchema(env) {
   if (schemaReady) return;
   const row = await env.DB.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND (name LIKE 'wp_%' OR name LIKE 'boat_%')").first();
   const row2 = await env.DB.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name LIKE 'keirin_%'").first();
-  if (!row || row.n < 14 + COMMENT_POST_SCHEMA.length + BOAT_TABLES + BOAT_COMMENT_SCHEMA.length + BOAT_BEFORE_SCHEMA.length + BOAT_ODDS_SCHEMA.length + SELECT_SCHEMA.length + WEATHER_SCHEMA.length || !row2 || row2.n < KEIRIN_TABLES + HIST_TABLES) await env.DB.batch([...SCHEMA, ...COMMENT_POST_SCHEMA, ...BETS_SCHEMA, ...BOAT_SCHEMA, ...BOAT_COMMENT_SCHEMA, ...BOAT_BEFORE_SCHEMA, ...BOAT_ODDS_SCHEMA, ...SELECT_SCHEMA, ...KEIRIN_SCHEMA, ...HIST_SCHEMA, ...WEATHER_SCHEMA].map((q) => env.DB.prepare(q)));
+  if (!row || row.n < 14 + COMMENT_POST_SCHEMA.length + BOAT_TABLES + BOAT_COMMENT_SCHEMA.length + BOAT_BEFORE_SCHEMA.length + BOAT_ODDS_SCHEMA.length + 1 + SELECT_SCHEMA.length + WEATHER_SCHEMA.length || !row2 || row2.n < KEIRIN_TABLES + HIST_TABLES) await env.DB.batch([...SCHEMA, ...COMMENT_POST_SCHEMA, ...BETS_SCHEMA, ...BOAT_SCHEMA, ...BOAT_COMMENT_SCHEMA, ...BOAT_BEFORE_SCHEMA, ...BOAT_ODDS_SCHEMA, ...POSTS_SCHEMA, ...SELECT_SCHEMA, ...KEIRIN_SCHEMA, ...HIST_SCHEMA, ...WEATHER_SCHEMA].map((q) => env.DB.prepare(q)));
   // 後から足した列（第5版：wp_pages.origin＝'auto' は自動選定で作ったページ）
   const cols = (await env.DB.prepare("SELECT name FROM pragma_table_info('wp_pages')").all()).results.map((c) => c.name);
   if (!cols.includes('origin')) await env.DB.prepare('ALTER TABLE wp_pages ADD COLUMN origin TEXT').run();
@@ -306,8 +307,9 @@ async function route(request, env, url, ctx) {
   if (path === '/api/hook/materials' && method === 'POST') return hookMaterials(request, env, url);
   if (path === '/api/hook/bets' && method === 'POST') return hookBets(request, env, url);
   if (path === '/api/hook/articles' && method === 'POST') return hookArticles(request, env, url);
+  if (path === '/api/hook/posts' && method === 'POST') return hookPosts(request, env, url);
   // 第18版：トークンの確認だけ（GET・HEAD）。連携先が登録のときに確かめに来る場合のため。何も書き込まない
-  if (/^\/api\/hook(\/(materials|bets|articles|ping))?\/?$/.test(path) && (method === 'GET' || method === 'HEAD')) return hookPing(request, env);
+  if (/^\/api\/hook(\/(materials|bets|articles|posts|ping))?\/?$/.test(path) && (method === 'GET' || method === 'HEAD')) return hookPing(request, env);
   // GitHub Actions（tools/boat_pdf.py）からの収集
   if (path.startsWith('/api/collector/')) return collectorRoute(request, env, url, path.slice('/api/collector/'.length), method);
   // リトル（lhh）が取りに来る置き場
@@ -501,6 +503,8 @@ async function adminRoute(request, env, url, p, method) {
     if (b && b.run === true) await keirinTick(env, true);
     return json({ ok: true, ...(await keirinStatus(env)) });
   }
+  if (method === 'GET' && p === 'posts') return json(await adminPosts(env, url.searchParams));
+  { const pm = /^posts\/(\d+)$/.exec(p); if (pm && method === 'POST') { const b = await readBody(request); return json(await adminPostAction(env, Number(pm[1]), b && b.action)); } }
   if (method === 'GET' && p === 'hist') return json({ ok: true, ...(await histStatus(env)), wt_via: await getSetting(env, 'wt_via'), wt_colo: await getSetting(env, 'wt_colo') });
   if (method === 'POST' && p === 'hist') {
     const b = await readBody(request);
@@ -684,6 +688,21 @@ async function adminAddArticle(request, env, id) {
   return json(r, r.ok ? 201 : r.status);
 }
 // リトルからの記事の加筆：{ event_id, page_id, day_no, kind, title?, body }。同じ event_id は1回だけ。1分に20件まで
+// 第25版：X のポスト（リトルが3時間おきに10本の想定）。素材と同じトークン
+async function hookPosts(request, env, url) {
+  if (url.protocol !== 'https:' && !/^(localhost|127\.0\.0\.1)$/.test(url.hostname)) return json({ ok: false, code: 'https_required' }, 400);
+  const mm = bearerToken(request);
+  if (!mm) return json({ ok: false, code: 'token_missing' }, 401);
+  let hk = null;
+  try { hk = JSON.parse((await getSetting(env, 'hook')) || 'null'); } catch (e) { hk = null; }
+  if (!hk || !hk.hash || hk.hash !== (await sha256hex('wph|' + mm[1]))) return json({ ok: false, code: 'token_invalid' }, 401);
+  const b = await readBody(request, 200000);
+  if (!b) return json({ ok: false, code: 'bad_json' }, 400);
+  const r = await savePosts(env, b, 'hook');
+  const { status, ...rest } = r;
+  return json(rest, status || (r.ok ? 201 : 400));
+}
+
 async function hookArticles(request, env, url) {
   if (url.protocol !== 'https:' && !/^(localhost|127\.0\.0\.1)$/.test(url.hostname)) return json({ ok: false, code: 'https_required' }, 400);
   const mm = bearerToken(request);
@@ -803,7 +822,7 @@ async function hookPing(request, env) {
   let hk = null;
   try { hk = JSON.parse((await getSetting(env, 'hook')) || 'null'); } catch (e) { hk = null; }
   if (!hk || !hk.hash || hk.hash !== (await sha256hex('wph|' + mm[1]))) return json({ ok: false, code: 'token_invalid', received: { head: mm[1].slice(0, 4), length: mm[1].length }, issued: !!(hk && hk.hash), issued_at: hk && hk.hash ? hk.at : null }, 401);
-  return json({ ok: true, service: 'whitepaper', endpoints: ['POST /api/hook/materials', 'POST /api/hook/articles', 'POST /api/hook/bets'] });
+  return json({ ok: true, service: 'whitepaper', endpoints: ['POST /api/hook/materials', 'POST /api/hook/articles', 'POST /api/hook/bets', 'POST /api/hook/posts'] });
 }
 // 買い目の受け口（lhh）。素材と同じトークン。1分に30回まで
 async function hookBets(request, env, url) {
@@ -859,6 +878,7 @@ async function littleRoute(request, env, url, p) {
   if (qd && !YMD.test(qd)) return json({ ok: false, code: 'bad_date' }, 400);
   if (p === 'history') { const r = await littleHistory(env, url.searchParams); return json(r, r.ok ? 200 : 400); }
   if (p === 'history/summary') return json(await littleHistorySummary(env));
+  if (p === 'posts') return json(await littlePosts(env, url.searchParams));
   if (p === 'boat-history') { const r = await littleBoatHistory(env, url.searchParams); return json(r, r.ok ? 200 : 400); }
   if (p === 'boat-history/summary') return json(await littleBoatHistorySummary(env));
   if (p === 'meetings') return json(await littleMeetings(env, qd || jstDate()));

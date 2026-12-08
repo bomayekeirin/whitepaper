@@ -51,6 +51,19 @@ table{border-collapse:collapse;font-size:13px;display:block;max-width:100%;overf
 td,th{border-bottom:1px solid #eee;padding:4px 8px;text-align:left;white-space:nowrap;overflow-wrap:normal}
 table tbody,table thead{width:100%}
 .art{border-top:1px solid #eee;padding:8px 0;font-size:13px;white-space:pre-wrap}
+/* ポスト（X） */
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 10px}
+.chips button{font-size:13px;padding:6px 10px;border-radius:16px;border:1px solid #ccc;background:#fff;font-family:inherit}
+.chips button.on{background:#111;color:#fff;border-color:#111}
+.chips .n{font-size:11px;opacity:.7;margin-left:3px}
+.post{background:#fff;border-radius:10px;padding:10px 12px;margin-bottom:8px;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.post .tx{white-space:pre-wrap;font-size:15px;line-height:1.6;margin:6px 0}
+.post.used{opacity:.5}
+.post .meta{font-size:12px;color:#777;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}
+.post .acts{display:flex;gap:6px;margin-top:6px}
+.post .acts button{flex:1;font-size:14px;padding:9px 0;border-radius:8px;border:none;background:#111;color:#fff;font-family:inherit}
+.post .acts button.sub{flex:0 0 auto;padding:9px 12px;background:#fff;color:#444;border:1px solid #ccc}
+.over{color:#b00020;font-weight:600}
 #login{max-width:320px;margin:80px auto;text-align:center}
 #login input{text-align:center;font-size:28px;letter-spacing:.4em}
 .hide{display:none}
@@ -64,7 +77,7 @@ table tbody,table thead{width:100%}
   <div class="err" id="pce"></div>
 </div>
 <div id="app" class="hide">
-  <div class="top"><header><b>White Paper 管理</b></header><nav class="tabs"><button data-go="home" class="on">一覧</button><button data-go="new">作成</button><button data-go="stats">成績</button><button data-go="hook">素材</button><button data-go="boat">取得</button></nav></div>
+  <div class="top"><header><b>White Paper 管理</b></header><nav class="tabs"><button data-go="home" class="on">一覧</button><button data-go="new">作成</button><button data-go="stats">成績</button><button data-go="hook">素材</button><button data-go="boat">取得</button><button data-go="post">ポスト</button></nav></div>
   <main id="main"></main>
 </div>
 <script>
@@ -99,7 +112,7 @@ $('#pcb').onclick = function () {
     });
 };
 $('#pc').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('#pcb').click(); });
-document.querySelectorAll('nav.tabs [data-go]').forEach(function (b) { b.onclick = function () { document.querySelectorAll('nav.tabs button').forEach(function (x) { x.classList.toggle('on', x === b); }); window.scrollTo(0, 0); ({ home: home, 'new': newPage, stats: statsView, hook: hookView, boat: boatView })[b.dataset.go](); }; });
+document.querySelectorAll('nav.tabs [data-go]').forEach(function (b) { b.onclick = function () { document.querySelectorAll('nav.tabs button').forEach(function (x) { x.classList.toggle('on', x === b); }); window.scrollTo(0, 0); ({ home: home, 'new': newPage, stats: statsView, hook: hookView, boat: boatView, post: postView })[b.dataset.go](); }; });
 
 function copyBtn(text) {
   var b = document.createElement('button'); b.className = 's'; b.textContent = 'コピー';
@@ -431,6 +444,44 @@ function boatView() {
     k.appendChild(kb);
     histCard(main);
   });
+}
+
+// ポスト（X に出す文面。リトルが作って送ってくる）。コピーすると「コピー済み」になる
+var postState = { cat: '', all: false };
+function fmt(t) { return t ? new Date((t + 9 * 3600) * 1000).toISOString().slice(5, 16).replace('T', ' ') : '—'; }
+function postView() {
+  var main = $('#main'); main.innerHTML = '<div class="card"><h2>ポスト</h2><div id="pc0" class="muted">読み込み中</div></div><div id="pl"></div>';
+  var draw = function (r) {
+    var cnt = {}; r.counts.forEach(function (c) { cnt[c.category] = c; });
+    var total = r.counts.reduce(function (a, c) { return a + (c.new || 0); }, 0);
+    var chips = '<div class="chips"><button data-c=""' + (postState.cat === '' ? ' class="on"' : '') + '>すべて<span class="n">' + total + '</span></button>' +
+      Object.keys(r.categories).map(function (k) { return '<button data-c="' + k + '"' + (postState.cat === k ? ' class="on"' : '') + '>' + E(r.categories[k]) + '<span class="n">' + ((cnt[k] && cnt[k].new) || 0) + '</span></button>'; }).join('') + '</div>';
+    $('#pc0').outerHTML = '<div id="pc0">' + chips + '<div class="muted">数字は未使用の本数。最後に届いた時刻：' + (r.last_received ? fmt(r.last_received) : 'まだ') + '</div>' +
+      '<label style="display:flex;align-items:center;gap:6px;margin-top:8px"><input type="checkbox" id="pall" style="width:auto"' + (postState.all ? ' checked' : '') + '>コピー済みも表示</label></div>';
+    document.querySelectorAll('#pc0 .chips button').forEach(function (b) { b.onclick = function () { postState.cat = b.dataset.c; load(); }; });
+    $('#pall').onchange = function () { postState.all = this.checked; load(); };
+    var pl = $('#pl'); pl.innerHTML = r.posts.length ? '' : '<div class="muted" style="padding:8px">ありません</div>';
+    r.posts.forEach(function (x) {
+      var d = document.createElement('div'); d.className = 'post' + (x.status === 'copied' ? ' used' : '');
+      d.innerHTML = '<div class="meta"><span class="tag">' + E(r.categories[x.category] || x.category) + '</span><span class="' + (x.weight > r.limit ? 'over' : '') + '">' + x.weight + '/' + r.limit + '</span><span>' + fmt(x.created_at) + '</span>' +
+        (x.status === 'copied' ? '<span>コピー済み ' + fmt(x.copied_at) + '</span>' : '') + '</div><div class="tx"></div><div class="acts"></div>';
+      d.querySelector('.tx').textContent = x.text;
+      var a = d.querySelector('.acts');
+      var c = document.createElement('button'); c.textContent = x.status === 'copied' ? 'もう一度コピー' : 'コピー';
+      c.onclick = function () {
+        navigator.clipboard.writeText(String(x.text).trim()).then(function () {
+          c.textContent = 'コピーしました';
+          api('posts/' + x.id, { method: 'POST', body: { action: 'copied' } }).then(function () { d.classList.add('used'); });
+        });
+      };
+      var del = document.createElement('button'); del.className = 'sub'; del.textContent = '使わない';
+      del.onclick = function () { api('posts/' + x.id, { method: 'POST', body: { action: 'discard' } }).then(function () { d.remove(); }); };
+      a.appendChild(c); a.appendChild(del);
+      pl.appendChild(d);
+    });
+  };
+  var load = function () { api('posts?category=' + encodeURIComponent(postState.cat) + (postState.all ? '&all=1' : '')).then(draw); };
+  load();
 }
 
 // 競輪の過去結果DB（hist.js）
