@@ -1,4 +1,4 @@
-// ホワイトペーパー（wpboatkeirin.tokyo） worker.js 第19版（2026-12-08）  ※第19版：/api/hook/ping の token_invalid に、受け取った値の頭4文字と長さだけを添える（値そのものは出さない。連携の不具合の切り分け用）  ※第18版：/api/hook/… に GET（トークンの確認だけ。連携先の登録時の確認用）  ※第17版：選手コメントをページにそのまま載せる（comment-post.js。停止は comment_post_off）  ※第16版：リトルからの記事の加筆 POST /api/hook/articles（素材と同じトークン。event_id で二重を防ぐ）  ※第15版：ボートの直前情報と前検タイム（boat-before.js）  ※第14版：自動公開の切り替え（設定 auto_publish。オンなら自動選定で作ったページをすぐ公開）  ※第13版：X 配信用サムネイル（thumb.js。/og/ページID/YYYYMMDD.png）、開催ページに og:image、robots.txt で X のカード取得だけ許可  ※第12版：/api/collector/…（GitHub Actions で読んだボートの前日予想 PDF のコメントの受け取り。収集用トークン）  ※第11版：買い目の記録・結果照合・累積の集計（bets.js。/api/hook/bets、管理画面の買い目と成績）  ※第10版：ボートの選手コメント（boat-comments.js。各場サイトから）  ※第9版：リトルが取りに来る置き場（little.js。/api/little/…、リトル用トークン）。競輪の選手コメントの取得（keirin-fetch.js 第3版）  ※第8版：天気の加筆（weather.js）。記事に加筆の行（wp_article_lines）  ※第7版：競輪の取得（keirin-fetch.js）を定期実行に、管理画面の「取得」に競輪の状況  ※第6版：競輪の開催名から場名とグレードの重なりを除く（冠の無い開催は開催名なし）  ※第5版：対象開催の自動選定（select.js）。選んだ開催は下書きでページを作り、コードも発行  ※第4版：ホーム画面に追加したときのアイコン・ファビコン（public/ に置き、静的アセットとして配信）  ※第3版：ボートの公式ダウンロードの取得（boat-fetch.js）を定期実行に。管理画面に取得の状況  ※第2版：ホームに小さくロゴ（文字で再現）
+// ホワイトペーパー（wpboatkeirin.tokyo） worker.js 第20版（2026-12-08）  ※第20版：トークンの照合の前に、見えない文字（ゼロ幅・改行・空白）と前後の引用符を取り除く（コピー時に2文字混ざって照合できなかったため）  ※第19版：/api/hook/ping の token_invalid に、受け取った値の頭4文字と長さだけを添える（値そのものは出さない。連携の不具合の切り分け用）  ※第18版：/api/hook/… に GET（トークンの確認だけ。連携先の登録時の確認用）  ※第17版：選手コメントをページにそのまま載せる（comment-post.js。停止は comment_post_off）  ※第16版：リトルからの記事の加筆 POST /api/hook/articles（素材と同じトークン。event_id で二重を防ぐ）  ※第15版：ボートの直前情報と前検タイム（boat-before.js）  ※第14版：自動公開の切り替え（設定 auto_publish。オンなら自動選定で作ったページをすぐ公開）  ※第13版：X 配信用サムネイル（thumb.js。/og/ページID/YYYYMMDD.png）、開催ページに og:image、robots.txt で X のカード取得だけ許可  ※第12版：/api/collector/…（GitHub Actions で読んだボートの前日予想 PDF のコメントの受け取り。収集用トークン）  ※第11版：買い目の記録・結果照合・累積の集計（bets.js。/api/hook/bets、管理画面の買い目と成績）  ※第10版：ボートの選手コメント（boat-comments.js。各場サイトから）  ※第9版：リトルが取りに来る置き場（little.js。/api/little/…、リトル用トークン）。競輪の選手コメントの取得（keirin-fetch.js 第3版）  ※第8版：天気の加筆（weather.js）。記事に加筆の行（wp_article_lines）  ※第7版：競輪の取得（keirin-fetch.js）を定期実行に、管理画面の「取得」に競輪の状況  ※第6版：競輪の開催名から場名とグレードの重なりを除く（冠の無い開催は開催名なし）  ※第5版：対象開催の自動選定（select.js）。選んだ開催は下書きでページを作り、コードも発行  ※第4版：ホーム画面に追加したときのアイコン・ファビコン（public/ に置き、静的アセットとして配信）  ※第3版：ボートの公式ダウンロードの取得（boat-fetch.js）を定期実行に。管理画面に取得の状況  ※第2版：ホームに小さくロゴ（文字で再現）
 // 構成：GitHub のリポジトリ直下に全ファイルを置き、main への push で自動デプロイ（Workers Builds）。
 //   アイコン類（public/ の中）だけは静的アセットとして配信し、それ以外のアドレスはすべてこのファイルが受け取る。
 //     /p/ページID           … 開催ページ（表のページ）。一般ユーザーが入れるのはここだけ
@@ -618,7 +618,7 @@ async function adminAddArticle(request, env, id) {
 // リトルからの記事の加筆：{ event_id, page_id, day_no, kind, title?, body }。同じ event_id は1回だけ。1分に20件まで
 async function hookArticles(request, env, url) {
   if (url.protocol !== 'https:' && !/^(localhost|127\.0\.0\.1)$/.test(url.hostname)) return json({ ok: false, code: 'https_required' }, 400);
-  const mm = /^Bearer\s+(\S+)$/i.exec(request.headers.get('Authorization') || '');
+  const mm = bearerToken(request);
   if (!mm) return json({ ok: false, code: 'token_missing' }, 401);
   let hk = null;
   try { hk = JSON.parse((await getSetting(env, 'hook')) || 'null'); } catch (e) { hk = null; }
@@ -687,7 +687,7 @@ const HOOK_PER_MIN = 30, HOOK_PER_DAY = 1000, EVENT_RE = /^[A-Za-z0-9._:\-]{1,10
 const CATEGORIES = ['news', 'prev_result', 'inspection_comment', 'racer_info', 'topic', 'other'];
 async function hookMaterials(request, env, url) {
   if (url.protocol !== 'https:' && !/^(localhost|127\.0\.0\.1)$/.test(url.hostname)) return json({ ok: false, code: 'https_required' }, 400);
-  const mm = /^Bearer\s+(\S+)$/i.exec(request.headers.get('Authorization') || '');
+  const mm = bearerToken(request);
   if (!mm) return json({ ok: false, code: 'token_missing' }, 401);
   let hk = null;
   try { hk = JSON.parse((await getSetting(env, 'hook')) || 'null'); } catch (e) { hk = null; }
@@ -721,8 +721,16 @@ async function hookMaterials(request, env, url) {
     throw e;
   }
 }
+// Authorization: Bearer の値を取り出す。見えない文字・空白・前後の引用符は除く（第20版）
+function bearerToken(request) {
+  const raw = String(request.headers.get('Authorization') || '').replace(/[\u200B-\u200D\u2060\uFEFF]/g, '');
+  const m = /^\s*Bearer\s+([\s\S]+)$/i.exec(raw);
+  if (!m) return null;
+  const t = m[1].replace(/\s+/g, '').replace(/^["'“”‘’「]+|["'“”‘’」]+$/g, '');
+  return t ? [m[0], t] : null;
+}
 async function hookPing(request, env) {
-  const mm = /^Bearer\s+(\S+)$/i.exec(request.headers.get('Authorization') || '') || /^(wph_\S+)$/.exec(request.headers.get('X-API-Key') || '');
+  const mm = bearerToken(request) || /^(wph_\S+)$/.exec(request.headers.get('X-API-Key') || '');
   if (!mm) return json({ ok: false, code: 'token_missing' }, 401);
   let hk = null;
   try { hk = JSON.parse((await getSetting(env, 'hook')) || 'null'); } catch (e) { hk = null; }
@@ -732,7 +740,7 @@ async function hookPing(request, env) {
 // 買い目の受け口（lhh）。素材と同じトークン。1分に30回まで
 async function hookBets(request, env, url) {
   if (url.protocol !== 'https:' && !/^(localhost|127\.0\.0\.1)$/.test(url.hostname)) return json({ ok: false, code: 'https_required' }, 400);
-  const mm = /^Bearer\s+(\S+)$/i.exec(request.headers.get('Authorization') || '');
+  const mm = bearerToken(request);
   if (!mm) return json({ ok: false, code: 'token_missing' }, 401);
   let hk = null;
   try { hk = JSON.parse((await getSetting(env, 'hook')) || 'null'); } catch (e) { hk = null; }
@@ -774,7 +782,7 @@ async function littleRoute(request, env, url, p) {
   if (url.protocol !== 'https:' && !/^(localhost|127\.0\.0\.1)$/.test(url.hostname)) return json({ ok: false, code: 'https_required' }, 400);
   const limited = await rateLimit(request, env, 'RL_READ');
   if (limited) return limited;
-  const mm = /^Bearer\s+(\S+)$/i.exec(request.headers.get('Authorization') || '');
+  const mm = bearerToken(request);
   if (!mm) return json({ ok: false, code: 'token_missing' }, 401);
   let lt = null;
   try { lt = JSON.parse((await getSetting(env, 'little')) || 'null'); } catch (e) { lt = null; }
@@ -794,7 +802,7 @@ async function littleRoute(request, env, url, p) {
 async function collectorRoute(request, env, url, p, method) {
   const limited = await rateLimit(request, env, 'RL_WRITE');
   if (limited) return limited;
-  const mm = /^Bearer\s+(\S+)$/i.exec(request.headers.get('Authorization') || '');
+  const mm = bearerToken(request);
   if (!mm) return json({ ok: false, code: 'token_missing' }, 401);
   let c = null;
   try { c = JSON.parse((await getSetting(env, 'collector')) || 'null'); } catch (e) { c = null; }

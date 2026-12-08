@@ -93,7 +93,7 @@ document.querySelectorAll('header [data-go]').forEach(function (b) { b.onclick =
 
 function copyBtn(text) {
   var b = document.createElement('button'); b.className = 's'; b.textContent = 'コピー';
-  b.onclick = function () { navigator.clipboard.writeText(text).then(function () { b.textContent = 'コピーしました'; setTimeout(function () { b.textContent = 'コピー'; }, 1500); }); };
+  b.onclick = function () { navigator.clipboard.writeText(String(text).trim()).then(function () { b.textContent = 'コピーしました'; setTimeout(function () { b.textContent = 'コピー'; }, 1500); }); };
   return b;
 }
 function copyBlock(parent, label, text) {
