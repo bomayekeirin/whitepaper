@@ -215,6 +215,11 @@ export async function selectTick(env, createPage, force) {
   for (const sport of ['keirin', 'boat']) {
     try {
       const cands = sport === 'keirin' ? await keirinCandidates(date, which) : await boatCandidates(env, date);
+      // 競輪：既にページのある開催の開催コードも登録する（選定より前に作ったページの取得のため）
+      if (sport === 'keirin') for (const c of cands) {
+        const pg = await env.DB.prepare("SELECT id FROM wp_pages WHERE sport = 'keirin' AND venue_code = ? AND start_date = ?").bind(c.venue_code, c.start_date).first();
+        if (pg) await registerCup(env, c);
+      }
       out[sport] = { candidates: cands.length, slots: await decide(env, date, sport, cands, createPage) };
     } catch (e) {
       out[sport] = { error: String(e && e.message ? e.message : e).slice(0, 200) };

@@ -1,4 +1,4 @@
-// ホワイトペーパー keirin-fetch.js 第1版（2026-12-08）
+// ホワイトペーパー keirin-fetch.js 第2版（2026-12-08）  ※第2版：開催コード探しの失敗を記録、今すぐ取得では1時間の待ちを飛ばす、対象の開催を状況に出す
 // 競輪の取得（WinTicket）。対象は開催ページのある開催だけ。AI は使わない。取り方は BattleBank と同じ（Worker は東京配置）。
 //   ・開催の JSON（cups/{開催コード}）：日程（schedules）とレース一覧（races）→ keirin_races。1開催1時間に1回
 //   ・出走表（fields=race,entries,players）と並び予想（fields=linePrediction）：当日・翌日のレース。発走前に2時間ごと取り直す
@@ -82,17 +82,19 @@ async function refreshCups(env, budget) {
 async function findCup(env, venueId, startDate, budget) {
   const key = 'keirin_findcup_' + venueId + '_' + startDate;
   const last = await env.DB.prepare('SELECT value FROM wp_settings WHERE name = ?').bind(key).first();
-  if (last && Number(last.value) > now() - 3600) return null;
+  if (last && Number(last.value) > now() - 3600 && !budget.force) return null;
+  const fail = (why) => env.DB.prepare('INSERT INTO keirin_fetch_log (at, url, status, error) VALUES (?, ?, ?, ?)').bind(now(), 'findCup ' + venueId + ' ' + startDate, 0, why).run().then(() => null);
   await env.DB.prepare('INSERT OR REPLACE INTO wp_settings (name, value) VALUES (?, ?)').bind(key, String(now())).run();
   if (budget.n < 2) return null;
   budget.n--;
   let html = '';
   try {
     const res = await fetch('https://www.winticket.jp/keirin', { signal: AbortSignal.timeout(15000), headers: { 'User-Agent': 'Mozilla/5.0' } });
-    if (!res.ok) return null;
+    if (!res.ok) return fail('top http_' + res.status);
     html = await res.text();
-  } catch (e) { return null; }
+  } catch (e) { return fail('top ' + String(e && e.message ? e.message : e).slice(0, 80)); }
   const codes = [...new Set([...html.matchAll(new RegExp('href="/keirin/' + venueId + '/(?:racecard|raceresult)/(\\d+)', 'g'))].map((m) => m[1]))];
+  if (!codes.length) return fail('no_link');
   for (const code of codes) {
     const r = await getJson(env, `${API}/cups/${code}?pfm=web`, budget);
     if (!r.ok) continue;
@@ -103,7 +105,7 @@ async function findCup(env, venueId, startDate, budget) {
       return env.DB.prepare('SELECT * FROM keirin_cups WHERE cup_code = ?').bind(code).first();
     }
   }
-  return null;
+  return fail('no_match ' + codes.join(','));
 }
 
 // 自動選定で開催を選んだときに、開催コードを登録する（select.js から呼ぶ）
@@ -206,10 +208,10 @@ async function refreshResults(env, budget) {
   }
 }
 
-export async function keirinTick(env) {
+export async function keirinTick(env, force) {
   const off = await env.DB.prepare("SELECT value FROM wp_settings WHERE name = 'keirin_fetch_off'").first();
-  if (off && off.value === '1') return;
-  const budget = { n: MAX_REQ };
+  if (off && off.value === '1' && !force) return;
+  const budget = { n: MAX_REQ, force: !!force };
   await refreshCups(env, budget);
   await refreshResults(env, budget);
   await refreshCards(env, budget);
@@ -226,5 +228,8 @@ export async function keirinStatus(env) {
      WHERE r.race_date >= ? GROUP BY r.race_date, r.venue_id ORDER BY r.race_date, r.venue_id`
   ).bind(addDays(today, -2)).all()).results;
   const errors = (await env.DB.prepare('SELECT at, url, status, error FROM keirin_fetch_log ORDER BY id DESC LIMIT 10').all()).results;
-  return { cups, races, errors };
+  const targets = (await env.DB.prepare(
+    "SELECT venue_code, venue_name, start_date, end_date FROM wp_pages WHERE sport = 'keirin' AND status != 'closed' AND end_date >= ? AND start_date <= ?"
+  ).bind(addDays(today, -1), addDays(today, 1)).all()).results;
+  return { cups, races, errors, targets };
 }

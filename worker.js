@@ -375,7 +375,7 @@ async function adminRoute(request, env, url, p, method) {
   if (method === 'POST' && p === 'keirin') {
     const b = await readBody(request);
     if (b && typeof b.off === 'boolean') await setSetting(env, 'keirin_fetch_off', b.off ? '1' : '0');
-    if (b && b.run === true) await keirinTick(env);
+    if (b && b.run === true) await keirinTick(env, true);
     return json({ ok: true, ...(await keirinStatus(env)) });
   }
   if (method === 'GET' && p === 'select') return json({ ok: true, ...(await selectStatus(env)) });
