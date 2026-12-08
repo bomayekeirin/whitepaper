@@ -50,7 +50,7 @@ td,th{border-bottom:1px solid #eee;padding:4px 6px;text-align:left}
   <div class="err" id="pce"></div>
 </div>
 <div id="app" class="hide">
-  <header><b>White Paper 管理</b><nav><button data-go="home">一覧</button><button data-go="new">作成</button><button data-go="hook">素材</button></nav></header>
+  <header><b>White Paper 管理</b><nav><button data-go="home">一覧</button><button data-go="new">作成</button><button data-go="hook">素材</button><button data-go="boat">取得</button></nav></header>
   <main id="main"></main>
 </div>
 <script>
@@ -85,7 +85,7 @@ $('#pcb').onclick = function () {
     });
 };
 $('#pc').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('#pcb').click(); });
-document.querySelectorAll('header [data-go]').forEach(function (b) { b.onclick = function () { ({ home: home, 'new': newPage, hook: hookView })[b.dataset.go](); }; });
+document.querySelectorAll('header [data-go]').forEach(function (b) { b.onclick = function () { ({ home: home, 'new': newPage, hook: hookView, boat: boatView })[b.dataset.go](); }; });
 
 function copyBtn(text) {
   var b = document.createElement('button'); b.className = 's'; b.textContent = 'コピー';
@@ -260,6 +260,30 @@ function hookView() {
         return '<div class="art"><span class="muted">' + E(x.venue || '') + '・' + E(x.category) + '・' + (x.confirmed ? '確定' : '未確認') + '・' + E(x.source || '') + '・' + E(x.fetched_at || '') + '</span>\n<b>' + E(x.title || '') + '</b>\n' + E(x.body) + '</div>';
       }).join('') : '<div class="muted">まだありません</div>';
     });
+  });
+}
+
+function boatView() {
+  clearInterval(timer);
+  api('boat').then(function (j) {
+    var main = $('#main'); main.innerHTML = '';
+    var st = {}; j.by.forEach(function (x) { st[x.kind] = st[x.kind] || {}; st[x.kind][x.status] = x.n; });
+    var KN = { B: '番組表', K: '競走成績', F: '期別成績' };
+    var c = document.createElement('div'); c.className = 'card';
+    var jst = function (t) { return t ? new Date((t + 9 * 3600) * 1000).toISOString().slice(5, 16).replace('T', ' ') : '—'; };
+    c.innerHTML = '<h2>ボート公式ダウンロード</h2>' + (j.off ? '<div class="err">停止中</div>' : '') +
+      '<table><tr><th>種類</th><th>済</th><th>待ち</th><th>失敗</th><th>無し</th></tr>' + ['B', 'K', 'F'].map(function (k) { var s = st[k] || {}; return '<tr><td>' + KN[k] + '</td><td>' + (s.done || 0) + '</td><td>' + (s.pending || 0) + '</td><td>' + (s.error || 0) + '</td><td>' + (s.missing || 0) + '</td></tr>'; }).join('') + '</table>' +
+      '<h3>DB</h3><div class="muted">レース ' + j.counts.races + '／出走 ' + j.counts.entries + '／結果 ' + j.counts.results + '／払戻 ' + j.counts.payouts + '／選手 ' + j.counts.racers + '／いちばん古い結果 ' + (j.counts.oldest || '—') + '</div>' +
+      '<h3>最近の日（初めて取れた時刻＝公開時刻の目安）</h3><table><tr><th>日</th><th>種類</th><th>状態</th><th>初取得</th><th>レース</th><th>読めない行</th></tr>' +
+      j.recent.map(function (x) { return '<tr><td>' + x.target.slice(5) + '</td><td>' + KN[x.kind] + '</td><td>' + x.status + (x.http_status ? '（' + x.http_status + '）' : '') + '</td><td>' + jst(x.first_seen_at) + '</td><td>' + (x.races == null ? '' : x.races) + '</td><td>' + (x.parse_errors == null ? '' : x.parse_errors) + '</td></tr>'; }).join('') + '</table>' +
+      (j.errors.length ? '<h3>失敗</h3><table>' + j.errors.map(function (x) { return '<tr><td>' + x.target + '</td><td>' + KN[x.kind] + '</td><td>' + (x.http_status || '') + '</td><td>' + E(x.last_error) + '</td><td>' + x.retry_count + '回</td></tr>'; }).join('') + '</table>' : '') +
+      (j.parse_errors.length ? '<h3>読めない行のある日</h3><table>' + j.parse_errors.map(function (x) { return '<tr><td>' + x.target + '</td><td>' + KN[x.kind] + '</td><td>' + x.n + '</td></tr>'; }).join('') + '</table>' : '');
+    var b1 = document.createElement('button'); b1.className = 's'; b1.textContent = j.off ? '取得を再開' : '取得を止める';
+    b1.onclick = function () { api('boat', { method: 'POST', body: { off: !j.off } }).then(boatView); };
+    var b2 = document.createElement('button'); b2.className = 's'; b2.textContent = '失敗をすぐやり直す';
+    b2.onclick = function () { api('boat', { method: 'POST', body: { retry: true } }).then(boatView); };
+    c.appendChild(b1); c.appendChild(b2);
+    main.appendChild(c);
   });
 }
 

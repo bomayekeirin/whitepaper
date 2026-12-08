@@ -1,4 +1,4 @@
-// ホワイトペーパー（wpboatkeirin.tokyo） worker.js 第2版（2026-12-08）  ※第2版：ホームに小さくロゴ（文字で再現）
+// ホワイトペーパー（wpboatkeirin.tokyo） worker.js 第3版（2026-12-08）  ※第3版：ボートの公式ダウンロードの取得（boat-fetch.js）を定期実行に。管理画面に取得の状況  ※第2版：ホームに小さくロゴ（文字で再現）
 // 構成：GitHub のリポジトリ直下に全ファイルを置き、main への push で自動デプロイ（Workers Builds）。
 //   すべてのアドレスをこのファイルが受け取る。画面のファイル（静的アセット）は持たない。
 //     /p/ページID           … 開催ページ（表のページ）。一般ユーザーが入れるのはここだけ
@@ -12,6 +12,7 @@
 
 import { renderPage } from './page.js';
 import ADMIN_HTML from './admin.html';
+import { BOAT_SCHEMA, BOAT_TABLES, boatTick, boatStatus } from './boat-fetch.js';
 
 // ---------------------------------------------------------------------
 // 小道具
@@ -97,8 +98,8 @@ const SCHEMA = [
 let schemaReady = false;
 async function ensureSchema(env) {
   if (schemaReady) return;
-  const row = await env.DB.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name LIKE 'wp_%'").first();
-  if (!row || row.n < 12) await env.DB.batch(SCHEMA.map((q) => env.DB.prepare(q)));
+  const row = await env.DB.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND (name LIKE 'wp_%' OR name LIKE 'boat_%')").first();
+  if (!row || row.n < 12 + BOAT_TABLES) await env.DB.batch([...SCHEMA, ...BOAT_SCHEMA].map((q) => env.DB.prepare(q)));
   schemaReady = true;
 }
 async function getSetting(env, name) {
@@ -169,6 +170,7 @@ export default {
     try {
       await ensureSchema(env);
       await pruneMetrics(env);
+      await boatTick(env);      // 第3版：ボートの公式ダウンロードの取得
     } catch (e) {
       console.error('scheduled error:', e && e.stack ? e.stack : e);
     }
@@ -357,6 +359,14 @@ async function adminRoute(request, env, url, p, method) {
   m = /^pages\/([a-z0-9]{10})\/note-url$/.exec(p);
   if (m && method === 'POST') return adminNoteUrl(request, env, m[1]);
   if (method === 'GET' && p === 'materials') return adminMaterials(env, url);
+  if (method === 'GET' && p === 'boat') return json({ ok: true, ...(await boatStatus(env)) });
+  if (method === 'POST' && p === 'boat') {
+    const b = await readBody(request);
+    if (b && typeof b.off === 'boolean') await setSetting(env, 'boat_fetch_off', b.off ? '1' : '0');
+    if (b && b.retry === true) await env.DB.prepare("UPDATE boat_fetch SET next_at = 0 WHERE status = 'error'").run();
+    await adminLog(env, 'boat_setting', null, b);
+    return json({ ok: true });
+  }
   if (method === 'GET' && p === 'hook') return adminHookInfo(env, url);
   if (method === 'POST' && p === 'hook') return adminHookIssue(request, env, url);
   return json({ ok: false, error: 'not_found' }, 404);
