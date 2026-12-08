@@ -1,4 +1,4 @@
-// ホワイトペーパー keirin-fetch.js 第4版（2026-12-08）  ※第4版：払戻に2車複（quinella）・ワイド（quinellaPlace）を追加（項目名は Brain の WT_RESULT_FIELDS と同じ）  ※第3版：選手コメント（前検日・レース後）の取得  ※第2版：開催コード探しの失敗を記録、今すぐ取得では1時間の待ちを飛ばす、対象の開催を状況に出す
+// ホワイトペーパー keirin-fetch.js 第5版（2026-12-08）  ※第5版：締切前のオッズ（60・30・10・3分前の4回。3連単・3連複・2車単・2車複・ワイド）  ※第4版：払戻に2車複（quinella）・ワイド（quinellaPlace）を追加（項目名は Brain の WT_RESULT_FIELDS と同じ）  ※第3版：選手コメント（前検日・レース後）の取得  ※第2版：開催コード探しの失敗を記録、今すぐ取得では1時間の待ちを飛ばす、対象の開催を状況に出す
 // 競輪の取得（WinTicket）。対象は開催ページのある開催だけ。AI は使わない。取り方は BattleBank と同じ（Worker は東京配置）。
 //   ・開催の JSON（cups/{開催コード}）：日程（schedules）とレース一覧（races）→ keirin_races。1開催1時間に1回
 //   ・出走表（fields=race,entries,players）と並び予想（fields=linePrediction）：当日・翌日のレース。発走前に2時間ごと取り直す
@@ -8,6 +8,7 @@
 //                        読めなければ選手ごとの interviews（interview_type=1）を試す
 //       レース後コメント … 2日目以降のレース。選手ごとの interviews（interview_type=2）。前日のレース後の発言が入る
 //       開催前日12時から発走まで、そろうまで1時間ごとに見直す。発言は手を加えずに保存（要約はリトル）
+//   ・オッズ（第5版。取り方は BattleBank の getOdds と同じ項目）：締切の60・30・10・3分前ごろに1回ずつ。key（車番の並び）→倍率。ワイドは下限・上限
 //   ・1回の定期実行で取りに行く数は MAX_REQ まで（取得元への負担を抑える）。コメントは別枠で COMMENT_REQ まで
 
 const now = () => Math.floor(Date.now() / 1000);
@@ -33,9 +34,11 @@ export const KEIRIN_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS keirin_fetch_log ( id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, url TEXT, status INTEGER, error TEXT )`,
   // 第3版：選手コメント。kind＝inspection（前検日）／after（レース後。2日目以降のレースに、その選手の前走の発言）。threads＝[{question, answer}]
   `CREATE TABLE IF NOT EXISTS keirin_comments ( race_date TEXT NOT NULL, venue_id TEXT NOT NULL, race_no INTEGER NOT NULL, car_no INTEGER NOT NULL, kind TEXT NOT NULL, player_id TEXT, name TEXT, head TEXT, threads_json TEXT NOT NULL, src TEXT, fetched_at INTEGER NOT NULL, PRIMARY KEY (race_date, venue_id, race_no, car_no, kind) )`,
+  // 第5版：オッズ。odds_json＝{ trifecta:{'1-2-3':12.4,…}, trio, exacta, quinella, wide:{'1-2':[1.2,1.5]} }。mins＝締切の何分前の分か
+  `CREATE TABLE IF NOT EXISTS keirin_odds ( race_date TEXT NOT NULL, venue_id TEXT NOT NULL, race_no INTEGER NOT NULL, mins INTEGER NOT NULL, taken_at INTEGER NOT NULL, odds_json TEXT NOT NULL, PRIMARY KEY (race_date, venue_id, race_no, mins) )`,
   `CREATE TABLE IF NOT EXISTS keirin_comment_state ( race_date TEXT NOT NULL, venue_id TEXT NOT NULL, race_no INTEGER NOT NULL, kind TEXT NOT NULL, checked_at INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0, got INTEGER NOT NULL DEFAULT 0, want INTEGER NOT NULL DEFAULT 0, complete INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (race_date, venue_id, race_no, kind) )`,
 ];
-export const KEIRIN_TABLES = 8;
+export const KEIRIN_TABLES = 9;
 
 async function getJson(env, url, budget) {
   if (budget.n <= 0) return { skipped: true };
@@ -346,6 +349,47 @@ async function refreshComments(env, budget) {
   }
 }
 
+// 5. 締切前のオッズ（第5版）
+const ODDS_AT = [60, 30, 10, 3];      // 締切の何分前に取るか
+const ODDS_FIELDS = { trifecta: 'trifecta', trio: 'trio', exacta: 'exacta', quinella: 'quinella', quinellaPlace: 'wide' };
+const ODDS_UNORDERED = ['trio', 'quinella', 'quinellaPlace'];
+export function oddsFrom(j) {
+  const out = {};
+  for (const [f, name] of Object.entries(ODDS_FIELDS)) {
+    const arr = j && j[f];
+    if (!Array.isArray(arr)) continue;
+    const m = {};
+    for (const o of arr) {
+      if (!o || !Array.isArray(o.key) || o.absent) continue;
+      const k = (ODDS_UNORDERED.includes(f) ? o.key.slice().sort((a, b) => a - b) : o.key).join('-');
+      if (typeof o.odds === 'number' && o.odds > 0) m[k] = o.odds;
+      else if (typeof o.minOdds === 'number' && o.minOdds > 0) m[k] = [o.minOdds, typeof o.maxOdds === 'number' ? o.maxOdds : null];
+    }
+    if (Object.keys(m).length) out[name] = m;
+  }
+  return out;
+}
+async function refreshOdds(env, budget) {
+  const t = now(), today = jstDate(t);
+  const races = (await env.DB.prepare(
+    `SELECT r.* FROM keirin_races r WHERE r.race_date IN (?, ?) AND r.cancel = 0 AND r.close_at IS NOT NULL AND r.close_at > ? AND r.close_at < ? ORDER BY r.close_at`
+  ).bind(today, addDays(today, 1), t, t + 65 * 60).all()).results;
+  for (const r of races) {
+    if (budget.n < 1) break;
+    const left = (r.close_at - t) / 60;
+    const slot = ODDS_AT.find((m) => left <= m && left > (ODDS_AT[ODDS_AT.indexOf(m) + 1] || 0));
+    if (slot == null) continue;
+    const have = await env.DB.prepare('SELECT 1 AS x FROM keirin_odds WHERE race_date = ? AND venue_id = ? AND race_no = ? AND mins = ?').bind(r.race_date, r.venue_id, r.race_no, slot).first();
+    if (have) continue;
+    const g = await getJson(env, raceUrl(r, Object.keys(ODDS_FIELDS).join(',')), budget);
+    if (!g.ok) continue;
+    const o = oddsFrom(g.j);
+    if (!Object.keys(o).length) continue;
+    await env.DB.prepare('INSERT OR REPLACE INTO keirin_odds (race_date, venue_id, race_no, mins, taken_at, odds_json) VALUES (?,?,?,?,?,?)')
+      .bind(r.race_date, r.venue_id, r.race_no, slot, t, JSON.stringify(o)).run();
+  }
+}
+
 export async function keirinTick(env, force) {
   const off = await env.DB.prepare("SELECT value FROM wp_settings WHERE name = 'keirin_fetch_off'").first();
   if (off && off.value === '1' && !force) return;
@@ -354,6 +398,7 @@ export async function keirinTick(env, force) {
   await refreshResults(env, budget);
   await refreshCards(env, budget);
   await refreshComments(env, { n: COMMENT_REQ, force: !!force });
+  await refreshOdds(env, { n: 4, force: !!force });
   if (Math.random() < 0.01) await env.DB.prepare('DELETE FROM keirin_fetch_log WHERE at < ?').bind(now() - 14 * 86400).run();
 }
 

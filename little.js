@@ -97,7 +97,8 @@ const NOTES = {
     line: '並び予想（WinTicket）。lines は車番の並び',
     comments: 'inspection＝前検日コメント（初日のレース）、after＝レース後コメント（2日目以降のレースに、その選手の前走の発言）。threads は質問と答え。手を加えていない',
     weather: 'Open-Meteo の予報（レースの30分前の時点）。rel：head＝ホーム向かい風、tail＝バック向かい風、cross＝横風、indoor＝屋内、null＝向きの登録なし・0.5m未満',
-    result: 'order は着順と車番。payouts は3連単・3連複・2車単（円・人気）',
+    result: 'order は着順と車番。payouts は3連単・3連複・2車単・2車複・ワイド（円・人気）',
+    odds: '締切前のオッズ（WinTicket）。snapshots[]：mins＝締切の何分前、taken_at、odds（trifecta・trio・exacta・quinella は 組→倍率、wide は 組→[下限,上限]）。最新は最後',
   },
   boat: {
     times: 'deadline は締切予定（日本時間）',
@@ -119,13 +120,14 @@ async function weatherMap(env, sport, code, date) {
 async function keirinRaces(env, page, date) {
   const v = page.venue_code;
   const q = (sql) => env.DB.prepare(sql).bind(date, v).all().then((x) => x.results);
-  const [races, entries, lines, results, comments, cstate] = await Promise.all([
+  const [races, entries, lines, results, comments, cstate, odds] = await Promise.all([
     q('SELECT * FROM keirin_races WHERE race_date = ? AND venue_id = ? ORDER BY race_no'),
     q('SELECT * FROM keirin_entries WHERE race_date = ? AND venue_id = ? ORDER BY race_no, car_no'),
     q('SELECT * FROM keirin_lines WHERE race_date = ? AND venue_id = ?'),
     q('SELECT * FROM keirin_results WHERE race_date = ? AND venue_id = ?'),
     q('SELECT * FROM keirin_comments WHERE race_date = ? AND venue_id = ? ORDER BY race_no, car_no'),
     q('SELECT * FROM keirin_comment_state WHERE race_date = ? AND venue_id = ?'),
+    q('SELECT race_no, mins, taken_at, odds_json FROM keirin_odds WHERE race_date = ? AND venue_id = ? ORDER BY race_no, mins DESC'),
   ]);
   const wx = await weatherMap(env, 'keirin', v, date);
   return races.map((r) => {
@@ -148,6 +150,7 @@ async function keirinRaces(env, page, date) {
         items: comments.filter((c) => c.race_no === r.race_no).map((c) => ({ car: c.car_no, kind: c.kind, player_id: c.player_id, name: c.name, head: c.head, threads: parse(c.threads_json) || [], fetched_at: c.fetched_at })),
       },
       weather: wx.get(r.race_no) || null,
+      odds: { snapshots: odds.filter((o) => o.race_no === r.race_no).map((o) => ({ mins: o.mins, taken_at: o.taken_at, odds: parse(o.odds_json) })) },
       result: rs ? { status: rs.status, order: parse(rs.order_json), payouts: parse(rs.payouts_json), scratched: parse(rs.scratched_json), fetched_at: rs.fetched_at } : null,
     };
   });
