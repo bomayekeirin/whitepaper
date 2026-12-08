@@ -1,10 +1,10 @@
-// ホワイトペーパー bets.js 第1版（2026-12-08）
+// ホワイトペーパー bets.js 第2版（2026-12-08）  ※第2版：競輪の2車複・ワイドも照合（keirin-fetch.js 第4版で払戻を取る）。競輪の単勝・複勝は式が無いので受け付けない
 // 買い目の記録・結果照合（的中判定）・累積の集計（構想書 5-1・5-2）。
 //   入口：① lhh（リトル）からのフック POST /api/hook/bets（素材と同じトークン）② 管理画面からの手入力。どちらも同じ形で保存する。
 //   買い目の各行に、生成時点の属性（pattern と attrs）を必ず持たせる。場・日次・グレード・帯・レース種別・級・車立て（艇数）はこちらで付ける。
 //   照合：取得済みの結果（競輪＝keirin_results、ボート＝boat_results・boat_payouts）と突き合わせる。AI は使わない。
 //     中止 → void（返還）。競輪の欠車・ボートの欠場／F／L を含む組 → void（返還）。
-//     競輪で取っている払戻は 3連単・3連複・2車単だけ。ほかの式は unsupported のまま残す（払戻を取るようになったら照合する）
+//     競輪の払戻は 3連単・3連複・2車単・2車複・ワイド（第2版）。第2版より前に取った結果には2車複・ワイドが無いため、その分は unsupported のまま
 //   締切後に入った買い目は late=1（集計で外せる）。
 
 const now = () => Math.floor(Date.now() / 1000);
@@ -26,7 +26,7 @@ const TYPES = {
   exacta: { n: 2, ordered: true, ja: ['2連単', '2車単'] }, quinella: { n: 2, ordered: false, ja: ['2連複', '2車複'] },
   wide: { n: 2, ordered: false, ja: ['ワイド', '拡連複'] }, win: { n: 1, ordered: true, ja: ['単勝'] }, place: { n: 1, ordered: true, ja: ['複勝'] },
 };
-const KEIRIN_SETTLED = ['trifecta', 'trio', 'exacta'];
+const KEIRIN_SETTLED = ['trifecta', 'trio', 'exacta', 'quinella', 'wide'];
 export const BET_TYPE_JA = { trifecta: '3連単', trio: '3連複', exacta: '2連単', quinella: '2連複', wide: 'ワイド', win: '単勝', place: '複勝', skip: '見送り' };
 
 function typeOf(s) {
@@ -92,6 +92,7 @@ export async function addBets(env, b, source) {
   for (const x of Array.isArray(b.bets) ? b.bets.slice(0, 300) : []) {
     const type = typeOf(x && x.type);
     if (!type || type === 'skip') return { ok: false, code: 'bad_type', value: x && x.type, allowed: Object.keys(TYPES) };
+    if (sport === 'keirin' && (type === 'win' || type === 'place')) return { ok: false, code: 'bad_type', value: x.type, note: '競輪に単勝・複勝は無い' };
     const combo = normCombo(type, x.combo, maxNo);
     if (!combo) return { ok: false, code: 'bad_combo', value: x.combo, type };
     const stake = x.stake == null ? 100 : Math.floor(Number(x.stake));
@@ -132,7 +133,7 @@ export async function settleTick(env) {
   const pend = (await env.DB.prepare("SELECT DISTINCT sport, venue_code, race_date, race_no FROM wp_bets WHERE status = 'pending' ORDER BY race_date, race_no LIMIT 40").all()).results;
   const t = now();
   for (const k of pend) {
-    let wins = [], voidNos = [], cancelled = false, ready = false;
+    let wins = [], voidNos = [], cancelled = false, ready = false, have = null;
     if (k.sport === 'keirin') {
       const r = await env.DB.prepare('SELECT * FROM keirin_results WHERE race_date = ? AND venue_id = ? AND race_no = ?').bind(k.race_date, k.venue_code, k.race_no).first();
       if (!r) continue;
@@ -141,6 +142,7 @@ export async function settleTick(env) {
       try { voidNos = JSON.parse(r.scratched_json || '[]'); } catch (e) { voidNos = []; }
       let p = {};
       try { p = JSON.parse(r.payouts_json || '{}') || {}; } catch (e) { p = {}; }
+      have = new Set(Object.keys(p));      // 払戻を取っている式（無い式は照合しない）
       for (const [bt, list] of Object.entries(p)) for (const x of list || []) wins.push({ bet_type: bt, combination: x.combination, payout_yen: x.payout_yen, popularity: x.popularity });
     } else {
       const r = await env.DB.prepare('SELECT status FROM boat_races WHERE race_date = ? AND jcd = ? AND race_no = ?').bind(k.race_date, k.venue_code, k.race_no).first();
@@ -156,6 +158,7 @@ export async function settleTick(env) {
     const bets = (await env.DB.prepare("SELECT * FROM wp_bets WHERE status = 'pending' AND sport = ? AND venue_code = ? AND race_date = ? AND race_no = ?").bind(k.sport, k.venue_code, k.race_date, k.race_no).all()).results;
     const ra = await raceAttrs(env, k.sport, k.venue_code, k.race_date, k.race_no);
     const stmts = bets.map((b) => {
+      if (have && !cancelled && !have.has(b.bet_type)) return env.DB.prepare("UPDATE wp_bets SET status = 'unsupported', settled_at = ? WHERE id = ?").bind(t, b.id);
       const j = judge(b, wins.filter((w) => w.bet_type === b.bet_type), voidNos, cancelled);
       return env.DB.prepare('UPDATE wp_bets SET status = ?, payout_yen = ?, return_yen = ?, popularity = ?, settled_at = ?, race_type = COALESCE(race_type, ?), race_class = COALESCE(race_class, ?), field_size = COALESCE(field_size, ?) WHERE id = ?')
         .bind(j.status, j.payout, j.ret, j.pop, t, ra.race_type, ra.race_class, ra.field_size, b.id);
