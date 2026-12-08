@@ -1,4 +1,4 @@
-// ホワイトペーパー（wpboatkeirin.tokyo） worker.js 第4版（2026-12-08）  ※第4版：ホーム画面に追加したときのアイコン・ファビコン（public/ に置き、静的アセットとして配信）  ※第3版：ボートの公式ダウンロードの取得（boat-fetch.js）を定期実行に。管理画面に取得の状況  ※第2版：ホームに小さくロゴ（文字で再現）
+// ホワイトペーパー（wpboatkeirin.tokyo） worker.js 第5版（2026-12-08）  ※第5版：対象開催の自動選定（select.js）。選んだ開催は下書きでページを作り、コードも発行  ※第4版：ホーム画面に追加したときのアイコン・ファビコン（public/ に置き、静的アセットとして配信）  ※第3版：ボートの公式ダウンロードの取得（boat-fetch.js）を定期実行に。管理画面に取得の状況  ※第2版：ホームに小さくロゴ（文字で再現）
 // 構成：GitHub のリポジトリ直下に全ファイルを置き、main への push で自動デプロイ（Workers Builds）。
 //   アイコン類（public/ の中）だけは静的アセットとして配信し、それ以外のアドレスはすべてこのファイルが受け取る。
 //     /p/ページID           … 開催ページ（表のページ）。一般ユーザーが入れるのはここだけ
@@ -13,6 +13,7 @@
 import { renderPage } from './page.js';
 import ADMIN_HTML from './admin.html';
 import { BOAT_SCHEMA, BOAT_TABLES, boatTick, boatStatus } from './boat-fetch.js';
+import { SELECT_SCHEMA, selectTick, selectStatus, previewCandidates } from './select.js';
 
 // ---------------------------------------------------------------------
 // 小道具
@@ -99,7 +100,10 @@ let schemaReady = false;
 async function ensureSchema(env) {
   if (schemaReady) return;
   const row = await env.DB.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND (name LIKE 'wp_%' OR name LIKE 'boat_%')").first();
-  if (!row || row.n < 12 + BOAT_TABLES) await env.DB.batch([...SCHEMA, ...BOAT_SCHEMA].map((q) => env.DB.prepare(q)));
+  if (!row || row.n < 12 + BOAT_TABLES + SELECT_SCHEMA.length) await env.DB.batch([...SCHEMA, ...BOAT_SCHEMA, ...SELECT_SCHEMA].map((q) => env.DB.prepare(q)));
+  // 後から足した列（第5版：wp_pages.origin＝'auto' は自動選定で作ったページ）
+  const cols = (await env.DB.prepare("SELECT name FROM pragma_table_info('wp_pages')").all()).results.map((c) => c.name);
+  if (!cols.includes('origin')) await env.DB.prepare('ALTER TABLE wp_pages ADD COLUMN origin TEXT').run();
   schemaReady = true;
 }
 async function getSetting(env, name) {
@@ -171,6 +175,7 @@ export default {
       await ensureSchema(env);
       await pruneMetrics(env);
       await boatTick(env);      // 第3版：ボートの公式ダウンロードの取得
+      await selectTick(env, (pick) => autoCreatePage(env, pick));      // 第5版：対象開催の自動選定
     } catch (e) {
       console.error('scheduled error:', e && e.stack ? e.stack : e);
     }
@@ -360,6 +365,15 @@ async function adminRoute(request, env, url, p, method) {
   if (m && method === 'POST') return adminNoteUrl(request, env, m[1]);
   if (method === 'GET' && p === 'materials') return adminMaterials(env, url);
   if (method === 'GET' && p === 'boat') return json({ ok: true, ...(await boatStatus(env)) });
+  if (method === 'GET' && p === 'select') return json({ ok: true, ...(await selectStatus(env)) });
+  if (method === 'GET' && p === 'select/preview') return json({ ok: true, date: url.searchParams.get('date'), ...(await previewCandidates(env, YMD.test(url.searchParams.get('date') || '') ? url.searchParams.get('date') : jstDate())) });
+  if (method === 'POST' && p === 'select') {
+    const b = await readBody(request);
+    if (b && typeof b.off === 'boolean') await setSetting(env, 'auto_select_off', b.off ? '1' : '0');
+    await adminLog(env, 'select_setting', null, b);
+    if (b && b.run === true) return json({ ok: true, result: await selectTick(env, (pick) => autoCreatePage(env, pick), true) });
+    return json({ ok: true });
+  }
   if (method === 'POST' && p === 'boat') {
     const b = await readBody(request);
     if (b && typeof b.off === 'boolean') await setSetting(env, 'boat_fetch_off', b.off ? '1' : '0');
@@ -386,7 +400,7 @@ async function adminPages(env) {
   return json({ ok: true, today, now: now(), pages: rows.map((r) => ({
     id: r.id, sport: r.sport, venue_name: r.venue_name, venue_full: venueFull(r), meeting_name: r.meeting_name, grade: r.grade,
     start_date: r.start_date, end_date: r.end_date, days: r.days, day: dayOf(r, today), slot: r.slot, first_post: r.first_post,
-    status: r.status, unlocks: r.unlocks, views_today: r.views_today, articles: r.articles, code_ready: r.codes_active > 0,
+    status: r.status, unlocks: r.unlocks, views_today: r.views_today, articles: r.articles, code_ready: r.codes_active > 0, origin: r.origin || 'manual',
   })) });
 }
 
@@ -403,14 +417,27 @@ async function adminCreatePage(request, env) {
   if (!sport || !venue || !meeting || !YMD.test(start) || !YMD.test(end) || end < start || !slot) return json({ ok: false, error: 'invalid' }, 400);
   const days = Math.round((jstMidnight(end) - jstMidnight(start)) / 86400) + 1;
   if (days < 1 || days > 7) return json({ ok: false, error: 'invalid_days' }, 400);
+  const id = await insertPage(env, { sport, venue_code: String(b.venue_code || '').slice(0, 24) || null, venue_name: venue, meeting_name: meeting, grade, start_date: start, end_date: end, slot, first_post: firstPost }, 'manual');
+  return json({ ok: true, id }, 201);
+}
+async function insertPage(env, p, origin) {
+  const days = Math.round((jstMidnight(p.end_date) - jstMidnight(p.start_date)) / 86400) + 1;
   const id = rid(10);
   // 判別用16桁コード：開催初日（8桁）＋英数字8桁
-  const ops = start.replace(/-/g, '') + rid(8, 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789');
+  const ops = p.start_date.replace(/-/g, '') + rid(8, 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789');
   await env.DB.prepare(
-    'INSERT INTO wp_pages (id, sport, venue_code, venue_name, meeting_name, grade, start_date, end_date, days, slot, first_post, ops_code, status, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
-  ).bind(id, sport, String(b.venue_code || '').slice(0, 4) || null, venue, meeting, grade, start, end, days, slot, firstPost, ops, 'draft', now()).run();
-  await adminLog(env, 'page_create', id, { sport, venue, meeting });
-  return json({ ok: true, id }, 201);
+    'INSERT INTO wp_pages (id, sport, venue_code, venue_name, meeting_name, grade, start_date, end_date, days, slot, first_post, ops_code, status, created_at, origin) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+  ).bind(id, p.sport, p.venue_code || null, p.venue_name, p.meeting_name || '（開催名未取得）', p.grade || null, p.start_date, p.end_date, days, p.slot, p.first_post || null, ops, 'draft', now(), origin).run();
+  await adminLog(env, 'page_create', id, { sport: p.sport, venue: p.venue_name, meeting: p.meeting_name, origin });
+  return id;
+}
+// 自動選定から：下書きで作り、コードも発行する（2026-12-08 ボンバイエ決定。公開は手動。後で自動公開へ）
+async function autoCreatePage(env, pick) {
+  const days = Math.round((jstMidnight(pick.end_date) - jstMidnight(pick.start_date)) / 86400) + 1;
+  if (days < 1 || days > 7) throw new Error('invalid_days ' + pick.venue_name);
+  const id = await insertPage(env, pick, 'auto');
+  await issueCode(env, await loadPage(env, id), null, false);
+  return id;
 }
 
 function noteTexts(page, url, code, today) {
@@ -487,26 +514,31 @@ async function adminAddArticle(request, env, id) {
 }
 
 // コードの発行（4桁）。有効期限は最終日の翌日4時（日本時間。ミッドナイトの最終レースを含めるため）
-async function adminIssueCode(request, env, id) {
-  const page = await loadPage(env, id);
-  if (!page) return json({ ok: false, error: 'not_found' }, 404);
+async function issueCode(env, page, note, replace) {
   const t = now();
   const until = jstMidnight(addDays(page.end_date, 1)) + 4 * 3600;
-  if (until <= t) return json({ ok: false, error: 'meeting_over' }, 400);
-  const b = (await readBody(request)) || {};
-  const note = String(b.note_url || '').trim().slice(0, 300) || null;
-  if (note && !/^https:\/\/[^\s"'<>]+$/.test(note)) return json({ ok: false, error: 'invalid_note_url' }, 400);
-  // 有効なコードがあれば、そのまま返す（2つ目は作らない。差し替えるときは replace: true）
-  const cur = await env.DB.prepare('SELECT id, code FROM wp_codes WHERE page_id = ? AND valid_from <= ? AND valid_until > ? ORDER BY id DESC LIMIT 1').bind(id, t, t).first();
-  if (cur && !b.replace) return json({ ok: true, code: cur.code, existing: true });
+  if (until <= t) return { error: 'meeting_over' };
+  // 有効なコードがあれば、そのまま返す（2つ目は作らない。差し替えるときは replace）
+  const cur = await env.DB.prepare('SELECT id, code FROM wp_codes WHERE page_id = ? AND valid_from <= ? AND valid_until > ? ORDER BY id DESC LIMIT 1').bind(page.id, t, t).first();
+  if (cur && !replace) return { code: cur.code, existing: true };
   let code;
   do { code = String(crypto.getRandomValues(new Uint16Array(1))[0] % 10000).padStart(4, '0'); } while (cur && code === cur.code);
   const stmts = [];
   if (cur) stmts.push(env.DB.prepare('UPDATE wp_codes SET valid_until = ? WHERE id = ?').bind(t, cur.id));
-  stmts.push(env.DB.prepare('INSERT INTO wp_codes (page_id, code, valid_from, valid_until, note_url, created_at) VALUES (?,?,?,?,?,?)').bind(id, code, t, until, note, t));
+  stmts.push(env.DB.prepare('INSERT INTO wp_codes (page_id, code, valid_from, valid_until, note_url, created_at) VALUES (?,?,?,?,?,?)').bind(page.id, code, t, until, note, t));
   await env.DB.batch(stmts);
-  await adminLog(env, 'code_issue', id, { replace: !!cur });
-  return json({ ok: true, code, until }, 201);
+  await adminLog(env, 'code_issue', page.id, { replace: !!cur });
+  return { code, until };
+}
+async function adminIssueCode(request, env, id) {
+  const page = await loadPage(env, id);
+  if (!page) return json({ ok: false, error: 'not_found' }, 404);
+  const b = (await readBody(request)) || {};
+  const note = String(b.note_url || '').trim().slice(0, 300) || null;
+  if (note && !/^https:\/\/[^\s"'<>]+$/.test(note)) return json({ ok: false, error: 'invalid_note_url' }, 400);
+  const r = await issueCode(env, page, note, !!b.replace);
+  if (r.error) return json({ ok: false, error: r.error }, 400);
+  return json({ ok: true, ...r }, r.existing ? 200 : 201);
 }
 
 async function adminNoteUrl(request, env, id) {

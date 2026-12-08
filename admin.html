@@ -24,7 +24,10 @@ h3{font-size:14px;margin:14px 0 6px;color:#444}
 .item .s{font-size:13px;color:#555;margin-top:4px;display:flex;flex-wrap:wrap;gap:4px 12px}
 .cd{font-variant-numeric:tabular-nums;font-weight:600}
 .tag{display:inline-block;font-size:11px;padding:1px 6px;border-radius:4px;background:#eee;margin-right:4px}
-.tag.open{background:#dff3e4}.tag.draft{background:#fff2cc}.tag.closed{background:#e5e5e5}
+.tag.open{background:#dff3e4}
+.sp{display:inline-block;font-size:12px;font-weight:700;padding:2px 7px;border-radius:4px;margin-right:6px;color:#fff}
+.sp.keirin{background:#c62828}.sp.boat{background:#1565c0}
+.tag.auto{background:#ece6ff}.tag.draft{background:#fff2cc}.tag.closed{background:#e5e5e5}
 label{display:block;font-size:13px;color:#444;margin:8px 0 3px}
 input,select,textarea{width:100%;font-size:16px;padding:8px;border:1px solid #ccc;border-radius:6px;background:#fff;font-family:inherit}
 textarea{min-height:160px;line-height:1.6}
@@ -115,17 +118,18 @@ function home() {
   clearInterval(timer);
   api('pages').then(function (j) {
     var main = $('#main'); main.innerHTML = '';
-    if (!j.pages.length) { main.innerHTML = '<div class="card">開催ページはまだありません。「作成」から作ります。</div>'; return; }
+    selectCard(main);
+    if (!j.pages.length) { var em = document.createElement('div'); em.className = 'card'; em.textContent = '開催ページはまだありません。'; main.appendChild(em); return; }
     var offset = j.now - Math.floor(Date.now() / 1000);
     ['morning', 'day', 'nighter', 'midnight'].forEach(function (slot) {
       var list = j.pages.filter(function (p) { return p.slot === slot; });
       if (!list.length) return;
-      list.sort(function (a, b) { return (a.first_post || '99:99').padStart(5, '0').localeCompare((b.first_post || '99:99').padStart(5, '0')); });
+      list.sort(function (a, b) { return (a.first_post || '99:99').padStart(5, '0').localeCompare((b.first_post || '99:99').padStart(5, '0')) || a.start_date.localeCompare(b.start_date); });
       var h = document.createElement('div'); h.className = 'band'; h.textContent = SLOT[slot]; main.appendChild(h);
       list.forEach(function (p) {
         var d = document.createElement('div'); d.className = 'item';
-        d.innerHTML = '<div class="t"><span class="tag ' + p.status + '">' + STATUS[p.status] + '</span>' + E(p.venue_full) + ' ' + E(p.meeting_name) + (p.grade ? ' ' + E(p.grade) : '') + '</div>' +
-          '<div class="s"><span>' + (p.sport === 'boat' ? 'ボート' : '競輪') + '</span><span>' + (p.day ? p.day + '日目' : '開催前') + '／' + p.start_date.slice(5).replace('-', '/') + '〜' + p.end_date.slice(5).replace('-', '/') + '</span>' +
+        d.innerHTML = '<div class="t"><span class="sp ' + p.sport + '">' + (p.sport === 'boat' ? 'ボート' : '競輪') + '</span><span class="tag ' + p.status + '">' + STATUS[p.status] + '</span>' + (p.origin === 'auto' ? '<span class="tag auto">自動</span>' : '') + E(p.venue_full) + ' ' + E(p.meeting_name) + (p.grade ? ' ' + E(p.grade) : '') + '</div>' +
+          '<div class="s"><span>' + (p.first_post ? '1R ' + E(p.first_post) : '1R —') + '</span><span>' + (p.day ? p.day + '日目' : '開催前') + '／' + p.start_date.slice(5).replace('-', '/') + '〜' + p.end_date.slice(5).replace('-', '/') + '</span>' +
           '<span>1R まで <span class="cd" data-id="' + p.id + '"></span></span><span>note ' + (p.code_ready ? 'コード済' : '未') + '</span><span>解除 ' + p.unlocks + '</span><span>今日の閲覧 ' + p.views_today + '</span><span>記事 ' + p.articles + '</span></div>';
         d.onclick = function () { pageView(p.id); };
         main.appendChild(d);
@@ -136,6 +140,32 @@ function home() {
       j.pages.forEach(function (p) { var el = document.querySelector('.cd[data-id="' + p.id + '"]'); if (el) el.textContent = countdown(p, n, today); });
     };
     tick(); timer = setInterval(tick, 20000);
+  });
+}
+
+var REASON = { picked: '選定', existing: '作成済み', running: '通し中', no_starter: '初日の候補なし' };
+function selectCard(main) {
+  var c = document.createElement('div'); c.className = 'card'; c.innerHTML = '<h2>自動選定</h2><div class="muted" id="selm">読み込み中</div>'; main.appendChild(c);
+  api('select').then(function (j) {
+    var html = j.off ? '<div class="err">自動選定は停止中</div>' : '';
+    var byDate = {};
+    var ORD = { morning: 0, day: 1, nighter: 2, midnight: 3 };
+    j.picks.slice().sort(function (a, b) { return (a.sport === b.sport ? 0 : a.sport === 'keirin' ? -1 : 1) || ORD[a.slot] - ORD[b.slot]; })
+      .forEach(function (x) { (byDate[x.race_date] = byDate[x.race_date] || []).push(x); });
+    Object.keys(byDate).sort().reverse().slice(0, 2).forEach(function (d) {
+      html += '<h3>' + d.slice(5).replace('-', '/') + '</h3><table>' + byDate[d].map(function (x) {
+        var det = {}; try { det = JSON.parse(x.detail || '{}'); } catch (e) {}
+        var what = det.pick ? E(det.pick.venue + ' ' + det.pick.grade + ' ' + (det.pick.first_post || '')) : det.page ? '〜' + E(det.end_date || '') : '';
+        return '<tr><td><span class="sp ' + x.sport + '">' + (x.sport === 'boat' ? 'ボ' : '輪') + '</span>' + SLOT[x.slot] + '</td><td>' + (REASON[x.reason] || x.reason) + '</td><td>' + what + '</td></tr>';
+      }).join('') + '</table>';
+    });
+    if (j.last && (j.last.keirin && j.last.keirin.error || j.last.boat && j.last.boat.error)) html += '<div class="err">前回の選定でエラー：' + E((j.last.keirin && j.last.keirin.error) || '') + ' ' + E((j.last.boat && j.last.boat.error) || '') + '</div>';
+    $('#selm').outerHTML = html || '<div class="muted">まだ選定していません（毎日18〜23時に翌日分）</div>';
+    var b1 = document.createElement('button'); b1.className = 's'; b1.textContent = '今すぐ選定';
+    b1.onclick = function () { b1.textContent = '選定中…'; api('select', { method: 'POST', body: { run: true } }).then(function () { home(); }); };
+    var b2 = document.createElement('button'); b2.className = 's'; b2.textContent = j.off ? '自動選定を再開' : '自動選定を止める';
+    b2.onclick = function () { api('select', { method: 'POST', body: { off: !j.off } }).then(function () { home(); }); };
+    c.appendChild(b1); c.appendChild(b2);
   });
 }
 
