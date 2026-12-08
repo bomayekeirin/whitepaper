@@ -1,4 +1,4 @@
-// ホワイトペーパー page.js 第1版（2026-12-08）
+// ホワイトペーパー page.js 第2版（2026-12-08）  ※第2版：アイコンの指定
 // 開催ページ（表のページ）の HTML を作る。白背景・文字だけ・等幅。
 //   ・黒塗りの中身は、解除されていない人には HTML に入れない（長さだけ合わせた伏せ字を置く）
 //   ・ページの変更は加筆だけ。記事ごとに、公開後に足したものは「H:MM（加筆済み）」を付ける
@@ -99,6 +99,7 @@ export function renderPage(p) {
 <meta charset="UTF-8">
 <meta name="viewport" content="width=${width}, maximum-scale=10">
 <meta name="robots" content="noindex">
+<link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="manifest" href="/manifest.webmanifest">
 <title>${esc(faxLeft)}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Mono+JP:wght@300;400;600&display=swap" rel="stylesheet">

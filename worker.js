@@ -1,6 +1,6 @@
-// ホワイトペーパー（wpboatkeirin.tokyo） worker.js 第3版（2026-12-08）  ※第3版：ボートの公式ダウンロードの取得（boat-fetch.js）を定期実行に。管理画面に取得の状況  ※第2版：ホームに小さくロゴ（文字で再現）
+// ホワイトペーパー（wpboatkeirin.tokyo） worker.js 第4版（2026-12-08）  ※第4版：ホーム画面に追加したときのアイコン・ファビコン（public/ に置き、静的アセットとして配信）  ※第3版：ボートの公式ダウンロードの取得（boat-fetch.js）を定期実行に。管理画面に取得の状況  ※第2版：ホームに小さくロゴ（文字で再現）
 // 構成：GitHub のリポジトリ直下に全ファイルを置き、main への push で自動デプロイ（Workers Builds）。
-//   すべてのアドレスをこのファイルが受け取る。画面のファイル（静的アセット）は持たない。
+//   アイコン類（public/ の中）だけは静的アセットとして配信し、それ以外のアドレスはすべてこのファイルが受け取る。
 //     /p/ページID           … 開催ページ（表のページ）。一般ユーザーが入れるのはここだけ
 //     /p/ページID/unlock    … コードの照合（POST）
 //     /admin                … 管理ページ（4桁パスコード）
@@ -29,7 +29,7 @@ const BLANK = '<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><meta 
 const blank = (status = 200) => html(BLANK, status);
 // ホーム：白地の中央に小さくロゴ（仕様：「White Paper」全て同サイズ・Light 300。末尾の r の右にブロックカーソル状の黒い四角。
 //   幅はフォントサイズの約0.47倍・高さ約0.88倍・下端をベースラインに揃える・文字との間隔約0.16倍。ブロックまで含めて中央配置）
-const HOME = '<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>White Paper</title>'
+const HOME = '<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>White Paper</title><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="manifest" href="/manifest.webmanifest">'
   + '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
   + '<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Mono+JP:wght@300&display=swap" rel="stylesheet">'
   + '<style>html,body{margin:0;height:100%;background:#fff}body{display:flex;align-items:center;justify-content:center}'

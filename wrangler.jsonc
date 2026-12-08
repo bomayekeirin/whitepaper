@@ -1,4 +1,4 @@
-// ホワイトペーパー（wpboatkeirin.tokyo） wrangler.jsonc 第1版（2026-12-08）
+// ホワイトペーパー（wpboatkeirin.tokyo） wrangler.jsonc 第2版（2026-12-08）
 // この設定ファイルが正（ダッシュボードで変えた設定より、こちらが優先される）。
 // 秘密の値（ADMIN_PASSCODE：管理ページの4桁パスコード）は、ここには書かず、Cloudflare のシークレットに登録する。
 {
@@ -7,7 +7,9 @@
   // 未来の日付にするとデプロイが失敗するため、過去の日付にしている
   "compatibility_date": "2026-12-01",
 
-  // 画面のファイルは置かない。ページはすべて worker.js が作って返す（管理ページの HTML は admin.html を取り込む）
+  // 静的アセットは public/ の中（ホーム画面のアイコン・ファビコン・manifest）だけ。ページはすべて worker.js が作って返す（管理ページの HTML は admin.html を取り込む）
+  //   第2版（2026-12-08）：public/ を追加
+  "assets": { "directory": "./public" },
   "rules": [
     { "type": "Text", "globs": ["**/*.html"], "fallthrough": true }
   ],
