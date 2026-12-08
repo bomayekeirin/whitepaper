@@ -1,4 +1,4 @@
-// ホワイトペーパー（wpboatkeirin.tokyo） worker.js 第15版（2026-12-08）  ※第15版：ボートの直前情報と前検タイム（boat-before.js）  ※第14版：自動公開の切り替え（設定 auto_publish。オンなら自動選定で作ったページをすぐ公開）  ※第13版：X 配信用サムネイル（thumb.js。/og/ページID/YYYYMMDD.png）、開催ページに og:image、robots.txt で X のカード取得だけ許可  ※第12版：/api/collector/…（GitHub Actions で読んだボートの前日予想 PDF のコメントの受け取り。収集用トークン）  ※第11版：買い目の記録・結果照合・累積の集計（bets.js。/api/hook/bets、管理画面の買い目と成績）  ※第10版：ボートの選手コメント（boat-comments.js。各場サイトから）  ※第9版：リトルが取りに来る置き場（little.js。/api/little/…、リトル用トークン）。競輪の選手コメントの取得（keirin-fetch.js 第3版）  ※第8版：天気の加筆（weather.js）。記事に加筆の行（wp_article_lines）  ※第7版：競輪の取得（keirin-fetch.js）を定期実行に、管理画面の「取得」に競輪の状況  ※第6版：競輪の開催名から場名とグレードの重なりを除く（冠の無い開催は開催名なし）  ※第5版：対象開催の自動選定（select.js）。選んだ開催は下書きでページを作り、コードも発行  ※第4版：ホーム画面に追加したときのアイコン・ファビコン（public/ に置き、静的アセットとして配信）  ※第3版：ボートの公式ダウンロードの取得（boat-fetch.js）を定期実行に。管理画面に取得の状況  ※第2版：ホームに小さくロゴ（文字で再現）
+// ホワイトペーパー（wpboatkeirin.tokyo） worker.js 第16版（2026-12-08）  ※第16版：リトルからの記事の加筆 POST /api/hook/articles（素材と同じトークン。event_id で二重を防ぐ）  ※第15版：ボートの直前情報と前検タイム（boat-before.js）  ※第14版：自動公開の切り替え（設定 auto_publish。オンなら自動選定で作ったページをすぐ公開）  ※第13版：X 配信用サムネイル（thumb.js。/og/ページID/YYYYMMDD.png）、開催ページに og:image、robots.txt で X のカード取得だけ許可  ※第12版：/api/collector/…（GitHub Actions で読んだボートの前日予想 PDF のコメントの受け取り。収集用トークン）  ※第11版：買い目の記録・結果照合・累積の集計（bets.js。/api/hook/bets、管理画面の買い目と成績）  ※第10版：ボートの選手コメント（boat-comments.js。各場サイトから）  ※第9版：リトルが取りに来る置き場（little.js。/api/little/…、リトル用トークン）。競輪の選手コメントの取得（keirin-fetch.js 第3版）  ※第8版：天気の加筆（weather.js）。記事に加筆の行（wp_article_lines）  ※第7版：競輪の取得（keirin-fetch.js）を定期実行に、管理画面の「取得」に競輪の状況  ※第6版：競輪の開催名から場名とグレードの重なりを除く（冠の無い開催は開催名なし）  ※第5版：対象開催の自動選定（select.js）。選んだ開催は下書きでページを作り、コードも発行  ※第4版：ホーム画面に追加したときのアイコン・ファビコン（public/ に置き、静的アセットとして配信）  ※第3版：ボートの公式ダウンロードの取得（boat-fetch.js）を定期実行に。管理画面に取得の状況  ※第2版：ホームに小さくロゴ（文字で再現）
 // 構成：GitHub のリポジトリ直下に全ファイルを置き、main への push で自動デプロイ（Workers Builds）。
 //   アイコン類（public/ の中）だけは静的アセットとして配信し、それ以外のアドレスはすべてこのファイルが受け取る。
 //     /p/ページID           … 開催ページ（表のページ）。一般ユーザーが入れるのはここだけ
@@ -6,6 +6,7 @@
 //     /admin                … 管理ページ（4桁パスコード）
 //     /api/admin/…          … 管理ページの窓口
 //     /api/hook/materials   … lhh（Muse）からの素材の受け口（Bearer トークン）
+//     /api/hook/articles    … lhh（リトル）からの記事の加筆（素材と同じトークン）
 //     /api/hook/bets        … lhh（リトル）からの買い目の受け口（素材と同じトークン。bets.js）
 //     /api/little/…         … リトル（lhh）が取りに来る置き場（リトル用の Bearer トークン。little.js）
 //     /og/ページID/YYYYMMDD.png … X 配信用サムネイル（thumb.js）
@@ -90,6 +91,7 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS wp_articles ( id INTEGER PRIMARY KEY AUTOINCREMENT, page_id TEXT NOT NULL REFERENCES wp_pages(id), day_no INTEGER NOT NULL, kind TEXT, title TEXT, body TEXT NOT NULL, created_at INTEGER NOT NULL, source TEXT )`,
   `CREATE INDEX IF NOT EXISTS idx_wp_articles_page ON wp_articles(page_id, id)`,
   // 黒塗りの中身（記事ごと・何番目か）
+  `CREATE TABLE IF NOT EXISTS wp_article_events ( event_id TEXT PRIMARY KEY, article_id INTEGER NOT NULL, created_at INTEGER NOT NULL )`,
   `CREATE TABLE IF NOT EXISTS wp_secrets ( article_id INTEGER NOT NULL REFERENCES wp_articles(id), idx INTEGER NOT NULL, text TEXT NOT NULL, PRIMARY KEY (article_id, idx) )`,
   // コード（4桁）。ページごと。note_url は配布した note の記事
   `CREATE TABLE IF NOT EXISTS wp_codes ( id INTEGER PRIMARY KEY AUTOINCREMENT, page_id TEXT NOT NULL REFERENCES wp_pages(id), code TEXT NOT NULL, valid_from INTEGER NOT NULL, valid_until INTEGER NOT NULL, note_url TEXT, created_at INTEGER NOT NULL )`,
@@ -111,7 +113,7 @@ async function ensureSchema(env) {
   if (schemaReady) return;
   const row = await env.DB.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND (name LIKE 'wp_%' OR name LIKE 'boat_%')").first();
   const row2 = await env.DB.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name LIKE 'keirin_%'").first();
-  if (!row || row.n < 13 + BOAT_TABLES + BOAT_COMMENT_SCHEMA.length + BOAT_BEFORE_SCHEMA.length + SELECT_SCHEMA.length + WEATHER_SCHEMA.length || !row2 || row2.n < KEIRIN_TABLES) await env.DB.batch([...SCHEMA, ...BETS_SCHEMA, ...BOAT_SCHEMA, ...BOAT_COMMENT_SCHEMA, ...BOAT_BEFORE_SCHEMA, ...SELECT_SCHEMA, ...KEIRIN_SCHEMA, ...WEATHER_SCHEMA].map((q) => env.DB.prepare(q)));
+  if (!row || row.n < 14 + BOAT_TABLES + BOAT_COMMENT_SCHEMA.length + BOAT_BEFORE_SCHEMA.length + SELECT_SCHEMA.length + WEATHER_SCHEMA.length || !row2 || row2.n < KEIRIN_TABLES) await env.DB.batch([...SCHEMA, ...BETS_SCHEMA, ...BOAT_SCHEMA, ...BOAT_COMMENT_SCHEMA, ...BOAT_BEFORE_SCHEMA, ...SELECT_SCHEMA, ...KEIRIN_SCHEMA, ...WEATHER_SCHEMA].map((q) => env.DB.prepare(q)));
   // 後から足した列（第5版：wp_pages.origin＝'auto' は自動選定で作ったページ）
   const cols = (await env.DB.prepare("SELECT name FROM pragma_table_info('wp_pages')").all()).results.map((c) => c.name);
   if (!cols.includes('origin')) await env.DB.prepare('ALTER TABLE wp_pages ADD COLUMN origin TEXT').run();
@@ -238,6 +240,7 @@ async function route(request, env, url, ctx) {
   // lhh（Muse）からの素材
   if (path === '/api/hook/materials' && method === 'POST') return hookMaterials(request, env, url);
   if (path === '/api/hook/bets' && method === 'POST') return hookBets(request, env, url);
+  if (path === '/api/hook/articles' && method === 'POST') return hookArticles(request, env, url);
   // GitHub Actions（tools/boat_pdf.py）からの収集
   if (path.startsWith('/api/collector/')) return collectorRoute(request, env, url, path.slice('/api/collector/'.length), method);
   // リトル（lhh）が取りに来る置き場
@@ -575,27 +578,57 @@ async function adminPageStatus(request, env, id) {
   return json({ ok: true });
 }
 
-// 記事の加筆。本文の ［黒］…［／黒］ を取り出して secrets に分ける
+// 記事の加筆。本文の ［黒］…［／黒］ を取り出して secrets に分ける（管理画面とリトルのフックで共通）
+const KINDS = ['info', 'news', 'race', 'result', 'weather', 'bank', 'important', 'other'];
+async function appendArticle(env, page, b, source) {
+  const day = Number(b.day_no);
+  if (!Number.isInteger(day) || day < 0 || day > page.days) return { ok: false, error: 'invalid_day', status: 400 };
+  const title = String(b.title || '').trim().slice(0, 80) || null;
+  let body = String(b.body || '').replace(/\r\n?/g, '\n').trim();
+  if (!body) return { ok: false, error: 'empty', status: 400 };
+  if (body.length > 20000) return { ok: false, error: 'too_long', status: 400 };
+  if (/⟦|⟧/.test(body)) return { ok: false, error: 'reserved_char', status: 400 };
+  const secrets = [];
+  body = body.replace(/［黒］([\s\S]*?)［／黒］/g, (all, inner) => { secrets.push(inner); return `⟦${secrets.length}⟧`; });
+  if (/［黒］|［／黒］/.test(body)) return { ok: false, error: 'unclosed_redaction', status: 400 };
+  const kind = KINDS.includes(b.kind) ? b.kind : 'other';
+  const r = await env.DB.prepare('INSERT INTO wp_articles (page_id, day_no, kind, title, body, created_at, source) VALUES (?,?,?,?,?,?,?) RETURNING id')
+    .bind(page.id, day, kind, title, body, now(), source).first();
+  if (secrets.length) await env.DB.batch(secrets.map((x, i) => env.DB.prepare('INSERT INTO wp_secrets (article_id, idx, text) VALUES (?, ?, ?)').bind(r.id, i + 1, x)));
+  await adminLog(env, 'article_add', page.id, { article: r.id, secrets: secrets.length, source });
+  return { ok: true, id: r.id, secrets: secrets.length };
+}
 async function adminAddArticle(request, env, id) {
   const page = await loadPage(env, id);
   if (!page) return json({ ok: false, error: 'not_found' }, 404);
   const b = await readBody(request, 60000);
   if (!b) return json({ ok: false, error: 'bad_json' }, 400);
-  const day = Number(b.day_no);
-  if (!Number.isInteger(day) || day < 0 || day > page.days) return json({ ok: false, error: 'invalid_day' }, 400);
-  const title = String(b.title || '').trim().slice(0, 80) || null;
-  let body = String(b.body || '').replace(/\r\n?/g, '\n').trim();
-  if (!body) return json({ ok: false, error: 'empty' }, 400);
-  if (body.length > 20000) return json({ ok: false, error: 'too_long' }, 400);
-  if (/⟦|⟧/.test(body)) return json({ ok: false, error: 'reserved_char' }, 400);
-  const secrets = [];
-  body = body.replace(/［黒］([\s\S]*?)［／黒］/g, (all, inner) => { secrets.push(inner); return `⟦${secrets.length}⟧`; });
-  if (/［黒］|［／黒］/.test(body)) return json({ ok: false, error: 'unclosed_redaction' }, 400);
-  const r = await env.DB.prepare('INSERT INTO wp_articles (page_id, day_no, kind, title, body, created_at, source) VALUES (?,?,?,?,?,?,?) RETURNING id')
-    .bind(id, day, String(b.kind || '').slice(0, 20) || null, title, body, now(), 'admin').first();
-  if (secrets.length) await env.DB.batch(secrets.map((s, i) => env.DB.prepare('INSERT INTO wp_secrets (article_id, idx, text) VALUES (?, ?, ?)').bind(r.id, i + 1, s)));
-  await adminLog(env, 'article_add', id, { article: r.id, secrets: secrets.length });
-  return json({ ok: true, id: r.id, secrets: secrets.length }, 201);
+  const r = await appendArticle(env, page, b, 'admin');
+  return json(r, r.ok ? 201 : r.status);
+}
+// リトルからの記事の加筆：{ event_id, page_id, day_no, kind, title?, body }。同じ event_id は1回だけ。1分に20件まで
+async function hookArticles(request, env, url) {
+  if (url.protocol !== 'https:' && !/^(localhost|127\.0\.0\.1)$/.test(url.hostname)) return json({ ok: false, code: 'https_required' }, 400);
+  const mm = /^Bearer\s+(\S+)$/i.exec(request.headers.get('Authorization') || '');
+  if (!mm) return json({ ok: false, code: 'token_missing' }, 401);
+  let hk = null;
+  try { hk = JSON.parse((await getSetting(env, 'hook')) || 'null'); } catch (e) { hk = null; }
+  if (!hk || !hk.hash || hk.hash !== (await sha256hex('wph|' + mm[1]))) return json({ ok: false, code: 'token_invalid' }, 401);
+  const b = await readBody(request, 60000);
+  if (!b) return json({ ok: false, code: 'bad_json' }, 400);
+  const eventId = String(b.event_id || '').trim();
+  if (!EVENT_RE.test(eventId)) return json({ ok: false, code: 'bad_event_id', field: 'event_id' }, 400);
+  const dup = await env.DB.prepare('SELECT article_id FROM wp_article_events WHERE event_id = ?').bind(eventId).first();
+  if (dup) return json({ ok: true, duplicate: true, id: dup.article_id });
+  const c = await env.DB.prepare("SELECT COUNT(*) AS n FROM wp_articles WHERE source = 'hook' AND created_at > ?").bind(now() - 60).first();
+  if (c && c.n >= 20) return json({ ok: false, code: 'rate_limited' }, 429, { 'Retry-After': '60' });
+  const page = await loadPage(env, String(b.page_id || ''));
+  if (!page) return json({ ok: false, code: 'page_not_found', field: 'page_id' }, 404);
+  if (page.status === 'closed') return json({ ok: false, code: 'page_closed' }, 409);
+  const r = await appendArticle(env, page, b, 'hook');
+  if (!r.ok) return json({ ok: false, code: r.error }, r.status);
+  await env.DB.prepare('INSERT OR IGNORE INTO wp_article_events (event_id, article_id, created_at) VALUES (?, ?, ?)').bind(eventId, r.id, now()).run();
+  return json({ ok: true, duplicate: false, id: r.id, secrets: r.secrets, url: url.origin + '/p/' + page.id }, 201);
 }
 
 // コードの発行（4桁）。有効期限は最終日の翌日4時（日本時間。ミッドナイトの最終レースを含めるため）
