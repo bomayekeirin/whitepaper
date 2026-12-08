@@ -79,7 +79,7 @@ export function csvRowToHist(r) {
   const date8 = rid.slice(-8), venue = rid.slice(-10, -8), rno = Number(rid.slice(0, -10));
   const date = d8(date8);
   if (!(rno >= 1 && rno <= 12)) return null;
-  // 日付は race_id の8桁を正とする。date 列と食い違うときは発走時刻（startJst）の日付が race_id と合うものだけ通す（CSV に date 列だけ1日ずれた行が9件ある：大垣 2026-03-11）
+  // 日付は race_id の8桁を正とする。date 列と食い違うときは発走時刻（startJst）の日付が race_id と合うものだけ通す（CSV に date 列だけ1日ずれた行が9件ある：宇都宮 2026-03-11）
   if (r.date && r.date !== date && String(r.startJst || '').slice(0, 10) !== date) return null;
   return {
     race_date: date, venue_id: venue, race_no: rno, cup_id: strOr(r.cupId), car_count: intOr(r.car_count),
