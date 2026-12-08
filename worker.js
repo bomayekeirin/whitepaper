@@ -1,4 +1,4 @@
-// ホワイトペーパー（wpboatkeirin.tokyo） worker.js 第1版（2026-12-08）
+// ホワイトペーパー（wpboatkeirin.tokyo） worker.js 第2版（2026-12-08）  ※第2版：ホームに小さくロゴ（文字で再現）
 // 構成：GitHub のリポジトリ直下に全ファイルを置き、main への push で自動デプロイ（Workers Builds）。
 //   すべてのアドレスをこのファイルが受け取る。画面のファイル（静的アセット）は持たない。
 //     /p/ページID           … 開催ページ（表のページ）。一般ユーザーが入れるのはここだけ
@@ -6,7 +6,8 @@
 //     /admin                … 管理ページ（4桁パスコード）
 //     /api/admin/…          … 管理ページの窓口
 //     /api/hook/materials   … lhh（Muse）からの素材の受け口（Bearer トークン）
-//     それ以外（/ を含む）  … 何もない白いページ（ホームへは入れない）
+//     /                     … 白地の中央に小さくロゴだけ（ホームへは入れない）
+//     それ以外              … 何もない白いページ
 // 型の出どころ：土台は Rehab（フラット構成・フック受付）、コードの照合・回数制限・計測は BattleBank。
 
 import { renderPage } from './page.js';
@@ -25,6 +26,15 @@ const html = (body, status = 200, headers = {}) => new Response(body, {
 });
 const BLANK = '<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title></title><style>html,body{margin:0;background:#fff}</style></head><body></body></html>';
 const blank = (status = 200) => html(BLANK, status);
+// ホーム：白地の中央に小さくロゴ（仕様：「White Paper」全て同サイズ・Light 300。末尾の r の右にブロックカーソル状の黒い四角。
+//   幅はフォントサイズの約0.47倍・高さ約0.88倍・下端をベースラインに揃える・文字との間隔約0.16倍。ブロックまで含めて中央配置）
+const HOME = '<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>White Paper</title>'
+  + '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
+  + '<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Mono+JP:wght@300&display=swap" rel="stylesheet">'
+  + '<style>html,body{margin:0;height:100%;background:#fff}body{display:flex;align-items:center;justify-content:center}'
+  + '.logo{font-family:"Noto Sans Mono JP",monospace;font-weight:300;font-size:18px;color:#000;white-space:nowrap;line-height:1}'
+  + '.logo i{display:inline-block;width:.47em;height:.88em;margin-left:.16em;background:#000;vertical-align:baseline}</style></head>'
+  + '<body><div class="logo">White Paper<i></i></div></body></html>';
 
 function readCookie(request, name) {
   const c = request.headers.get('Cookie') || '';
@@ -192,7 +202,8 @@ async function route(request, env, url, ctx) {
 
   if (path === '/robots.txt') return new Response('User-agent: *\nDisallow: /\n', { headers: { 'Content-Type': 'text/plain' } });
   // ホームを含め、それ以外は何もない白いページ
-  return blank(path === '/' ? 200 : 404);
+  if (path === '/') return html(HOME);
+  return blank(404);
 }
 
 function sameOrigin(request, url) {
