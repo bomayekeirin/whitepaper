@@ -1,4 +1,4 @@
-// ホワイトペーパー page.js 第2版（2026-12-08）  ※第2版：アイコンの指定
+// ホワイトペーパー page.js 第3版（2026-12-08）  ※第3版：加筆の行（行ごとに加筆時刻）  ※第2版：アイコンの指定
 // 開催ページ（表のページ）の HTML を作る。白背景・文字だけ・等幅。
 //   ・黒塗りの中身は、解除されていない人には HTML に入れない（長さだけ合わせた伏せ字を置く）
 //   ・ページの変更は加筆だけ。記事ごとに、公開後に足したものは「H:MM（加筆済み）」を付ける
@@ -37,7 +37,7 @@ export function renderBody(body, secrets, unlocked) {
 }
 
 // 記事の高さの見積もり（段に振り分けるため）。全角1字＝14px、半角＝7px、行の高さ 27px
-function estimateHeight(a) {
+function estimateHeight(a, lineCount = 0) {
   const perLine = COL_W;
   let h = a.title ? 48 : 0;
   for (const para of String(a.body || '').split(/\n{2,}/)) {
@@ -47,11 +47,11 @@ function estimateHeight(a) {
     }
     h += 13;
   }
-  return h + 52;
+  return h + lineCount * 54 + 52;
 }
 
 // 記事を日ごとに段へ流し込む。日の区画は左から右へ、行があふれたら下の行へ
-function layout(articles, days) {
+function layout(articles, days, lines) {
   const groups = [];
   for (let d = 0; d <= days; d++) {
     const list = articles.filter((a) => a.day_no === d);
@@ -59,7 +59,7 @@ function layout(articles, days) {
     const cols = [[]];
     let h = 0;
     for (const a of list) {
-      const ah = estimateHeight(a);
+      const ah = estimateHeight(a, (lines.get(a.id) || []).length);
       if (h > 0 && h + ah > COL_MAX_H) { cols.push([]); h = 0; }
       cols[cols.length - 1].push(a);
       h += ah;
@@ -84,12 +84,15 @@ const hm = (ts) => {
 };
 
 export function renderPage(p) {
-  const { page, articles, secrets, unlocked, faxLeft, opsCode, dayLabel } = p;
-  const { rows, width } = layout(articles, page.days);
+  const { page, articles, secrets, unlocked, faxLeft, opsCode } = p;
+  const lines = p.lines || new Map();
+  const { rows, width } = layout(articles, page.days, lines);
   const art = (a) => {
     const sec = secrets.get(a.id) || new Map();
     const added = page.published_at && a.created_at > page.published_at ? `<span class="add">（${hm(a.created_at)}加筆済み）</span>` : '';
-    return `<article id="a${a.id}">${a.title ? `<h2>${numWrap(esc(a.title))}${added}</h2>` : added ? `<p>${added}</p>` : ''}${renderBody(a.body, sec, unlocked)}</article>`;
+    // 加筆の行（天気など）：1行ごとに加筆した時刻を付ける
+    const ls = (lines.get(a.id) || []).map((l) => `${numWrap(esc(l.text))}<span class="add">（${hm(l.created_at)}加筆済み）</span>`).join('<br>');
+    return `<article id="a${a.id}">${a.title ? `<h2>${numWrap(esc(a.title))}${added}</h2>` : added ? `<p>${added}</p>` : ''}${a.body ? renderBody(a.body, sec, unlocked) : ''}${ls ? `<p>${ls}</p>` : ''}</article>`;
   };
   const body = rows.map((r) => `<div class="row">${r.map((g) => `<section class="day" id="d${g.day}">${g.cols.map((c) => `<div class="col">${c.map(art).join('')}</div>`).join('')}</section>`).join('')}</div>`).join('');
   const lock = unlocked ? '' : `<form class="key" id="key" autocomplete="off"><label>コード <input id="kc" inputmode="numeric" pattern="[0-9]*" maxlength="4" size="4"></label> <button>入力</button> <span id="km"></span></form>`;
@@ -117,7 +120,8 @@ body{font-family:"Noto Sans Mono JP","Osaka-Mono",monospace;font-weight:300;colo
 .col{width:${COL_W}px;flex:none}
 article{margin-bottom:52px}
 h2{font-weight:600;font-size:20px;margin:0 0 16px;letter-spacing:.04em}
-h2 .add,p .add{font-weight:300;font-size:13px;letter-spacing:0;margin-left:6px}
+h2 .add{font-weight:300;font-size:13px;letter-spacing:0;margin-left:6px}
+p .add{font-weight:300;font-size:13px;letter-spacing:0;margin-left:2px}
 p{font-size:14px;line-height:1.95;margin:0 0 13px}
 p.q{padding-left:1em}
 .n{font-weight:400}

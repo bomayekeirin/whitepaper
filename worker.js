@@ -1,4 +1,4 @@
-// ホワイトペーパー（wpboatkeirin.tokyo） worker.js 第7版（2026-12-08）  ※第7版：競輪の取得（keirin-fetch.js）を定期実行に、管理画面の「取得」に競輪の状況  ※第6版：競輪の開催名から場名とグレードの重なりを除く（冠の無い開催は開催名なし）  ※第5版：対象開催の自動選定（select.js）。選んだ開催は下書きでページを作り、コードも発行  ※第4版：ホーム画面に追加したときのアイコン・ファビコン（public/ に置き、静的アセットとして配信）  ※第3版：ボートの公式ダウンロードの取得（boat-fetch.js）を定期実行に。管理画面に取得の状況  ※第2版：ホームに小さくロゴ（文字で再現）
+// ホワイトペーパー（wpboatkeirin.tokyo） worker.js 第8版（2026-12-08）  ※第8版：天気の加筆（weather.js）。記事に加筆の行（wp_article_lines）  ※第7版：競輪の取得（keirin-fetch.js）を定期実行に、管理画面の「取得」に競輪の状況  ※第6版：競輪の開催名から場名とグレードの重なりを除く（冠の無い開催は開催名なし）  ※第5版：対象開催の自動選定（select.js）。選んだ開催は下書きでページを作り、コードも発行  ※第4版：ホーム画面に追加したときのアイコン・ファビコン（public/ に置き、静的アセットとして配信）  ※第3版：ボートの公式ダウンロードの取得（boat-fetch.js）を定期実行に。管理画面に取得の状況  ※第2版：ホームに小さくロゴ（文字で再現）
 // 構成：GitHub のリポジトリ直下に全ファイルを置き、main への push で自動デプロイ（Workers Builds）。
 //   アイコン類（public/ の中）だけは静的アセットとして配信し、それ以外のアドレスはすべてこのファイルが受け取る。
 //     /p/ページID           … 開催ページ（表のページ）。一般ユーザーが入れるのはここだけ
@@ -13,6 +13,7 @@
 import { renderPage } from './page.js';
 import ADMIN_HTML from './admin.html';
 import { BOAT_SCHEMA, BOAT_TABLES, boatTick, boatStatus } from './boat-fetch.js';
+import { WEATHER_SCHEMA, weatherTick } from './weather.js';
 import { KEIRIN_SCHEMA, KEIRIN_TABLES, keirinTick, keirinStatus } from './keirin-fetch.js';
 import { SELECT_SCHEMA, selectTick, selectStatus, previewCandidates, cleanKeirinName } from './select.js';
 
@@ -102,7 +103,7 @@ async function ensureSchema(env) {
   if (schemaReady) return;
   const row = await env.DB.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND (name LIKE 'wp_%' OR name LIKE 'boat_%')").first();
   const row2 = await env.DB.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name LIKE 'keirin_%'").first();
-  if (!row || row.n < 12 + BOAT_TABLES + SELECT_SCHEMA.length || !row2 || row2.n < KEIRIN_TABLES) await env.DB.batch([...SCHEMA, ...BOAT_SCHEMA, ...SELECT_SCHEMA, ...KEIRIN_SCHEMA].map((q) => env.DB.prepare(q)));
+  if (!row || row.n < 12 + BOAT_TABLES + SELECT_SCHEMA.length + WEATHER_SCHEMA.length || !row2 || row2.n < KEIRIN_TABLES) await env.DB.batch([...SCHEMA, ...BOAT_SCHEMA, ...SELECT_SCHEMA, ...KEIRIN_SCHEMA, ...WEATHER_SCHEMA].map((q) => env.DB.prepare(q)));
   // 後から足した列（第5版：wp_pages.origin＝'auto' は自動選定で作ったページ）
   const cols = (await env.DB.prepare("SELECT name FROM pragma_table_info('wp_pages')").all()).results.map((c) => c.name);
   if (!cols.includes('origin')) await env.DB.prepare('ALTER TABLE wp_pages ADD COLUMN origin TEXT').run();
@@ -182,6 +183,7 @@ export default {
       await boatTick(env);      // 第3版：ボートの公式ダウンロードの取得
       await selectTick(env, (pick) => autoCreatePage(env, pick));      // 第5版：対象開催の自動選定
       await keirinTick(env);      // 第7版：競輪の開催・出走表・並び予想・結果の取得
+      await weatherTick(env);      // 第8版：天気の加筆（発走30分前に1行）
     } catch (e) {
       console.error('scheduled error:', e && e.stack ? e.stack : e);
     }
@@ -263,7 +265,10 @@ async function pageView(request, env, id, ctx) {
   const unlocked = admin || (await unlockedFor(request, env, page));
   const articles = (await env.DB.prepare('SELECT id, day_no, kind, title, body, created_at FROM wp_articles WHERE page_id = ? ORDER BY id').bind(id).all()).results;
   const secrets = new Map();
+  const lines = new Map();
   if (articles.length) {
+    const ls = (await env.DB.prepare('SELECT l.article_id, l.text, l.created_at FROM wp_article_lines l JOIN wp_articles a ON a.id = l.article_id WHERE a.page_id = ? ORDER BY l.article_id, l.seq').bind(id).all()).results;
+    for (const l of ls) { if (!lines.has(l.article_id)) lines.set(l.article_id, []); lines.get(l.article_id).push(l); }
     const rows = (await env.DB.prepare('SELECT s.article_id, s.idx, s.text FROM wp_secrets s JOIN wp_articles a ON a.id = s.article_id WHERE a.page_id = ?').bind(id).all()).results;
     for (const r of rows) {
       if (!secrets.has(r.article_id)) secrets.set(r.article_id, new Map());
@@ -273,7 +278,7 @@ async function pageView(request, env, id, ctx) {
   const today = jstDate();
   const day = dayOf(page, today);
   const faxLeft = [today.replace(/-/g, ''), 'STU', venueFull(page), page.meeting_name, day ? day + '日目' : ''].filter(Boolean).join(' ');
-  const res = html(renderPage({ page, articles, secrets, unlocked, faxLeft, opsCode: opsHyphen(page.ops_code) }));
+  const res = html(renderPage({ page, articles, secrets, lines, unlocked, faxLeft, opsCode: opsHyphen(page.ops_code) }));
   // 計測（管理者の閲覧は数えない）
   if (!admin) {
     let vid = readCookie(request, VID_COOKIE);
