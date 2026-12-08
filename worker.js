@@ -1,4 +1,4 @@
-// ホワイトペーパー（wpboatkeirin.tokyo） worker.js 第14版（2026-12-08）  ※第14版：自動公開の切り替え（設定 auto_publish。オンなら自動選定で作ったページをすぐ公開）  ※第13版：X 配信用サムネイル（thumb.js。/og/ページID/YYYYMMDD.png）、開催ページに og:image、robots.txt で X のカード取得だけ許可  ※第12版：/api/collector/…（GitHub Actions で読んだボートの前日予想 PDF のコメントの受け取り。収集用トークン）  ※第11版：買い目の記録・結果照合・累積の集計（bets.js。/api/hook/bets、管理画面の買い目と成績）  ※第10版：ボートの選手コメント（boat-comments.js。各場サイトから）  ※第9版：リトルが取りに来る置き場（little.js。/api/little/…、リトル用トークン）。競輪の選手コメントの取得（keirin-fetch.js 第3版）  ※第8版：天気の加筆（weather.js）。記事に加筆の行（wp_article_lines）  ※第7版：競輪の取得（keirin-fetch.js）を定期実行に、管理画面の「取得」に競輪の状況  ※第6版：競輪の開催名から場名とグレードの重なりを除く（冠の無い開催は開催名なし）  ※第5版：対象開催の自動選定（select.js）。選んだ開催は下書きでページを作り、コードも発行  ※第4版：ホーム画面に追加したときのアイコン・ファビコン（public/ に置き、静的アセットとして配信）  ※第3版：ボートの公式ダウンロードの取得（boat-fetch.js）を定期実行に。管理画面に取得の状況  ※第2版：ホームに小さくロゴ（文字で再現）
+// ホワイトペーパー（wpboatkeirin.tokyo） worker.js 第15版（2026-12-08）  ※第15版：ボートの直前情報と前検タイム（boat-before.js）  ※第14版：自動公開の切り替え（設定 auto_publish。オンなら自動選定で作ったページをすぐ公開）  ※第13版：X 配信用サムネイル（thumb.js。/og/ページID/YYYYMMDD.png）、開催ページに og:image、robots.txt で X のカード取得だけ許可  ※第12版：/api/collector/…（GitHub Actions で読んだボートの前日予想 PDF のコメントの受け取り。収集用トークン）  ※第11版：買い目の記録・結果照合・累積の集計（bets.js。/api/hook/bets、管理画面の買い目と成績）  ※第10版：ボートの選手コメント（boat-comments.js。各場サイトから）  ※第9版：リトルが取りに来る置き場（little.js。/api/little/…、リトル用トークン）。競輪の選手コメントの取得（keirin-fetch.js 第3版）  ※第8版：天気の加筆（weather.js）。記事に加筆の行（wp_article_lines）  ※第7版：競輪の取得（keirin-fetch.js）を定期実行に、管理画面の「取得」に競輪の状況  ※第6版：競輪の開催名から場名とグレードの重なりを除く（冠の無い開催は開催名なし）  ※第5版：対象開催の自動選定（select.js）。選んだ開催は下書きでページを作り、コードも発行  ※第4版：ホーム画面に追加したときのアイコン・ファビコン（public/ に置き、静的アセットとして配信）  ※第3版：ボートの公式ダウンロードの取得（boat-fetch.js）を定期実行に。管理画面に取得の状況  ※第2版：ホームに小さくロゴ（文字で再現）
 // 構成：GitHub のリポジトリ直下に全ファイルを置き、main への push で自動デプロイ（Workers Builds）。
 //   アイコン類（public/ の中）だけは静的アセットとして配信し、それ以外のアドレスはすべてこのファイルが受け取る。
 //     /p/ページID           … 開催ページ（表のページ）。一般ユーザーが入れるのはここだけ
@@ -21,6 +21,7 @@ import { BOAT_COMMENT_SCHEMA, boatCommentTick, boatCommentStatus, pdfTargets, sa
 import { KEIRIN_SCHEMA, KEIRIN_TABLES, keirinTick, keirinStatus } from './keirin-fetch.js';
 import { littleMeetings, littleMeeting } from './little.js';
 import { thumbPng } from './thumb.js';
+import { BOAT_BEFORE_SCHEMA, boatBeforeTick } from './boat-before.js';
 import { BETS_SCHEMA, addBets, settleTick, listBets, betStats } from './bets.js';
 import { SELECT_SCHEMA, selectTick, selectStatus, previewCandidates, cleanKeirinName } from './select.js';
 
@@ -110,7 +111,7 @@ async function ensureSchema(env) {
   if (schemaReady) return;
   const row = await env.DB.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND (name LIKE 'wp_%' OR name LIKE 'boat_%')").first();
   const row2 = await env.DB.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name LIKE 'keirin_%'").first();
-  if (!row || row.n < 13 + BOAT_TABLES + BOAT_COMMENT_SCHEMA.length + SELECT_SCHEMA.length + WEATHER_SCHEMA.length || !row2 || row2.n < KEIRIN_TABLES) await env.DB.batch([...SCHEMA, ...BETS_SCHEMA, ...BOAT_SCHEMA, ...BOAT_COMMENT_SCHEMA, ...SELECT_SCHEMA, ...KEIRIN_SCHEMA, ...WEATHER_SCHEMA].map((q) => env.DB.prepare(q)));
+  if (!row || row.n < 13 + BOAT_TABLES + BOAT_COMMENT_SCHEMA.length + BOAT_BEFORE_SCHEMA.length + SELECT_SCHEMA.length + WEATHER_SCHEMA.length || !row2 || row2.n < KEIRIN_TABLES) await env.DB.batch([...SCHEMA, ...BETS_SCHEMA, ...BOAT_SCHEMA, ...BOAT_COMMENT_SCHEMA, ...BOAT_BEFORE_SCHEMA, ...SELECT_SCHEMA, ...KEIRIN_SCHEMA, ...WEATHER_SCHEMA].map((q) => env.DB.prepare(q)));
   // 後から足した列（第5版：wp_pages.origin＝'auto' は自動選定で作ったページ）
   const cols = (await env.DB.prepare("SELECT name FROM pragma_table_info('wp_pages')").all()).results.map((c) => c.name);
   if (!cols.includes('origin')) await env.DB.prepare('ALTER TABLE wp_pages ADD COLUMN origin TEXT').run();
@@ -198,6 +199,11 @@ export default {
       await settleTick(env);      // 第11版：買い目の結果照合
     } catch (e) {
       console.error('settle error:', e && e.stack ? e.stack : e);
+    }
+    try {
+      await boatBeforeTick(env);      // 第15版：ボートの直前情報・前検タイム
+    } catch (e) {
+      console.error('boat before error:', e && e.stack ? e.stack : e);
     }
     try {
       await boatCommentTick(env);      // 第10版：ボートの選手コメント（ほかの取得を止めないよう別に囲む）

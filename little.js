@@ -78,7 +78,10 @@ export async function littleMeeting(env, page, date) {
   }
   const extra = page.sport === 'keirin'
     ? { cup: await env.DB.prepare('SELECT cup_code, name, start_date, end_date FROM keirin_cups WHERE venue_id = ? AND start_date = ?').bind(page.venue_code, page.start_date).first() }
-    : { boat_titles: (await env.DB.prepare('SELECT race_date, title, day_no FROM boat_meetings WHERE jcd = ? AND race_date >= ? AND race_date <= ? ORDER BY race_date').bind(page.venue_code, page.start_date, page.end_date).all()).results };
+    : {
+      boat_titles: (await env.DB.prepare('SELECT race_date, title, day_no FROM boat_meetings WHERE jcd = ? AND race_date >= ? AND race_date <= ? ORDER BY race_date').bind(page.venue_code, page.start_date, page.end_date).all()).results,
+      zenken: (await env.DB.prepare('SELECT reg_no, motor_no, motor_2ren, boat_no, boat_2ren, zenken_time, fetched_at FROM boat_zenken WHERE first_date = ? AND jcd = ? ORDER BY zenken_time').bind(page.start_date, page.venue_code).all()).results,
+    };
   // この開催で記録した買い目と照合の結果（振り返り用）
   const bq = date ? env.DB.prepare('SELECT race_date, race_no, bet_type, combo, stake, pattern, attrs, status, payout_yen, return_yen, popularity, late, source, created_at FROM wp_bets WHERE page_id = ? AND race_date = ? ORDER BY race_date, race_no, id').bind(page.id, date)
     : env.DB.prepare('SELECT race_date, race_no, bet_type, combo, stake, pattern, attrs, status, payout_yen, return_yen, popularity, late, source, created_at FROM wp_bets WHERE page_id = ? ORDER BY race_date, race_no, id').bind(page.id);
@@ -99,6 +102,8 @@ const NOTES = {
   boat: {
     times: 'deadline は締切予定（日本時間）',
     entries: '番組表（公式 B ファイル）の値。勝率・2連率・モーター・ボート',
+    before: '公式の直前情報（締切前に取得）。lanes：体重・調整重量・展示タイム・チルト・プロペラ（新＝交換）・部品交換・スタート展示の進入（st_course）と ST。race：気温・天候・風速・風向の画像番号（公式の番号のまま）・水温・波高・安定板（1＝使用）・観測時刻',
+    zenken: '公式の前検タイムとモーター・ボート（節の初日分）。登番ごと',
     comments: '各場の公式サイトなどから取った選手コメント（場ごとに出どころが違う。src：cms＝場サイトの出走表、mikuni＝三国の専属記者、omura＝大村の全選手コメント）。kind：zenjitsu＝前日、toujitsu＝当日、comment＝区分なし、after＝レース後。取れない場は空',
     weather: 'forecast＝Open-Meteo の予報（rel：head＝向かい風、tail＝追い風、cross＝横風。基準はホームを1マークへ向かう向き）。official＝公式の競走成績に載った値（レース後）',
     result: 'results は艇ごとの着・進入・ST・展示タイム、payouts は公式の払戻',
@@ -151,12 +156,14 @@ async function keirinRaces(env, page, date) {
 async function boatRaces(env, page, date) {
   const j = page.venue_code;
   const q = (sql) => env.DB.prepare(sql).bind(date, j).all().then((x) => x.results);
-  const [races, entries, results, payouts, comments] = await Promise.all([
+  const [races, entries, results, payouts, comments, before, beforeRace] = await Promise.all([
     q('SELECT * FROM boat_races WHERE race_date = ? AND jcd = ? ORDER BY race_no'),
     q('SELECT * FROM boat_entries WHERE race_date = ? AND jcd = ? ORDER BY race_no, lane'),
     q('SELECT * FROM boat_results WHERE race_date = ? AND jcd = ? ORDER BY race_no, lane'),
     q('SELECT * FROM boat_payouts WHERE race_date = ? AND jcd = ? ORDER BY race_no, bet_type, popularity'),
     q('SELECT * FROM boat_comments WHERE race_date = ? AND jcd = ? ORDER BY reg_no, kind'),
+    q('SELECT * FROM boat_before WHERE race_date = ? AND jcd = ? ORDER BY race_no, lane'),
+    q('SELECT * FROM boat_before_race WHERE race_date = ? AND jcd = ?'),
   ]);
   const wx = await weatherMap(env, 'boat', j, date);
   return races.map((r) => ({
@@ -169,6 +176,11 @@ async function boatRaces(env, page, date) {
     })),
     comments: entries.filter((e) => e.race_no === r.race_no).flatMap((e) => comments.filter((c) => c.reg_no === e.reg_no)
       .map((c) => ({ lane: e.lane, reg_no: c.reg_no, name: e.name_b, kind: c.kind, text: c.text, src: c.src, extra: c.extra ? JSON.parse(c.extra) : null, fetched_at: c.fetched_at }))),
+    before: (() => {
+      const br = beforeRace.find((x) => x.race_no === r.race_no);
+      const ls = before.filter((x) => x.race_no === r.race_no).map((x) => ({ lane: x.lane, reg_no: x.reg_no, weight_kg: x.weight_kg, adjust_kg: x.adjust_kg, exh_time: x.exh_time, tilt: x.tilt, propeller: x.propeller, parts: parse(x.parts), st_course: x.st_course, st: x.st }));
+      return br || ls.length ? { complete: br ? !!br.complete : false, fetched_at: br ? br.checked_at : null, race: br ? { temp_c: br.temp_c, weather: br.weather, wind_ms: br.wind_ms, wind_code: br.wind_code, water_temp_c: br.water_temp_c, wave_cm: br.wave_cm, stabilizer: !!br.stabilizer, observed: br.observed } : null, lanes: ls } : null;
+    })(),
     weather: {
       forecast: wx.get(r.race_no) || null,
       official: r.status === 'done' ? { weather: r.weather, wind_dir: r.wind_dir, wind_ms: r.wind_speed_m, wave_cm: r.wave_cm } : null,
