@@ -6,15 +6,23 @@
 <meta name="robots" content="noindex">
 <link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="manifest" href="/admin.webmanifest"><meta name="apple-mobile-web-app-title" content="WP管理">
 <title>ホワイトペーパー 管理</title>
-<!-- ホワイトペーパー admin.html 第1版（2026-12-08）
+<!-- ホワイトペーパー admin.html 第2版（2026-12-09）  ※第2版：見た目の整え（ボンバイエ指示）。黒い帯は題名だけの細い1行、その下にボタンを横一列（6個入る幅・影つき）。
+     画面の横幅に収め、横に動くのは表の中だけ（表は指で横に送れる）
      管理ページ（運営者専用）。見やすさ・使いやすさを優先する（表のページの「文字だけ」の原則には縛られない） -->
 <style>
 *{box-sizing:border-box}
 body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;font-size:15px;color:#111;background:#f4f4f2}
-header{position:sticky;top:0;background:#111;color:#fff;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;z-index:5}
+html,body{max-width:100%;overflow-x:hidden}
+body{overflow-wrap:anywhere}
+.top{position:sticky;top:0;z-index:5;background:#f4f4f2}
+header{background:#111;color:#fff;padding:7px 14px;font-size:14px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 header b{font-weight:600;letter-spacing:.04em}
-header nav button{background:none;border:1px solid #666;color:#fff;border-radius:6px;padding:4px 9px;margin-left:6px;font-size:13px}
-main{padding:12px;max-width:760px;margin:0 auto}
+nav.tabs{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;padding:8px 10px;max-width:760px;margin:0 auto}
+nav.tabs button{font-size:13px;padding:9px 0;border:none;border-radius:8px;background:#fff;color:#111;box-shadow:0 1px 3px rgba(0,0,0,.18),0 1px 1px rgba(0,0,0,.08);font-family:inherit;white-space:nowrap}
+nav.tabs button:active{box-shadow:0 0 1px rgba(0,0,0,.3);transform:translateY(1px)}
+nav.tabs button.on{background:#111;color:#fff}
+main{padding:4px 12px 12px;max-width:760px;margin:0 auto}
+main>*{max-width:100%}
 .card{background:#fff;border-radius:10px;padding:12px 14px;margin:0 0 12px;box-shadow:0 1px 2px rgba(0,0,0,.06)}
 h2{font-size:16px;margin:4px 0 10px}
 h3{font-size:14px;margin:14px 0 6px;color:#444}
@@ -38,8 +46,10 @@ pre.copy{white-space:pre-wrap;word-break:break-all;background:#f7f7f5;border:1px
 .muted{color:#777;font-size:12px}
 .err{color:#b00020;font-size:13px;margin-top:6px}
 .ok{color:#126b2c;font-size:13px;margin-top:6px}
-table{border-collapse:collapse;width:100%;font-size:13px}
-td,th{border-bottom:1px solid #eee;padding:4px 6px;text-align:left}
+/* 表は画面の幅に収め、はみ出す分は表の中を指で横に送って見る */
+table{border-collapse:collapse;font-size:13px;display:block;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+td,th{border-bottom:1px solid #eee;padding:4px 8px;text-align:left;white-space:nowrap;overflow-wrap:normal}
+table tbody,table thead{width:100%}
 .art{border-top:1px solid #eee;padding:8px 0;font-size:13px;white-space:pre-wrap}
 #login{max-width:320px;margin:80px auto;text-align:center}
 #login input{text-align:center;font-size:28px;letter-spacing:.4em}
@@ -54,7 +64,7 @@ td,th{border-bottom:1px solid #eee;padding:4px 6px;text-align:left}
   <div class="err" id="pce"></div>
 </div>
 <div id="app" class="hide">
-  <header><b>White Paper 管理</b><nav><button data-go="home">一覧</button><button data-go="new">作成</button><button data-go="stats">成績</button><button data-go="hook">素材</button><button data-go="boat">取得</button></nav></header>
+  <div class="top"><header><b>White Paper 管理</b></header><nav class="tabs"><button data-go="home" class="on">一覧</button><button data-go="new">作成</button><button data-go="stats">成績</button><button data-go="hook">素材</button><button data-go="boat">取得</button></nav></div>
   <main id="main"></main>
 </div>
 <script>
@@ -89,7 +99,7 @@ $('#pcb').onclick = function () {
     });
 };
 $('#pc').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('#pcb').click(); });
-document.querySelectorAll('header [data-go]').forEach(function (b) { b.onclick = function () { ({ home: home, 'new': newPage, stats: statsView, hook: hookView, boat: boatView })[b.dataset.go](); }; });
+document.querySelectorAll('nav.tabs [data-go]').forEach(function (b) { b.onclick = function () { document.querySelectorAll('nav.tabs button').forEach(function (x) { x.classList.toggle('on', x === b); }); window.scrollTo(0, 0); ({ home: home, 'new': newPage, stats: statsView, hook: hookView, boat: boatView })[b.dataset.go](); }; });
 
 function copyBtn(text) {
   var b = document.createElement('button'); b.className = 's'; b.textContent = 'コピー';
