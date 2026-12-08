@@ -283,6 +283,17 @@ function hookView() {
     };
     c.appendChild(ib);
     main.appendChild(c);
+    var cl = document.createElement('div'); cl.className = 'card'; cl.innerHTML = '<h2>リトルの置き場（取りに来る）</h2><div class="muted">読み込み中</div>'; main.appendChild(cl);
+    api('little').then(function (L) {
+      cl.innerHTML = '<h2>リトルの置き場（取りに来る）</h2><div class="muted">GET ' + E(L.base) + 'meetings?date=YYYY-MM-DD（開催の一覧）<br>GET ' + E(L.base) + 'meeting/ページID?date=YYYY-MM-DD（開催の束。date なしで全日程）<br>Authorization: Bearer トークン（素材のトークンとは別）</div>' +
+        '<div style="margin-top:6px">トークン：' + (L.issued ? '発行済み（' + new Date((L.issued_at + 9 * 3600) * 1000).toISOString().slice(0, 16).replace('T', ' ') + '）' : '未発行') + '</div>';
+      var lb = document.createElement('button'); lb.className = 's'; lb.textContent = L.issued ? 'トークンを発行し直す' : 'トークンを発行';
+      lb.onclick = function () {
+        if (L.issued && !confirm('今のトークンは使えなくなります。発行し直しますか？')) return;
+        api('little', { method: 'POST', body: { action: 'issue' } }).then(function (r) { copyBlock(cl, 'トークン（この画面でだけ表示。リトルに渡す）', r.token); lb.remove(); });
+      };
+      cl.appendChild(lb);
+    });
     var c2 = document.createElement('div'); c2.className = 'card';
     c2.innerHTML = '<h2>今日の素材</h2><div id="ml" class="muted">読み込み中</div>';
     main.appendChild(c2);
@@ -319,6 +330,7 @@ function boatView() {
     var showK = function (r) {
       $('#km2').outerHTML = '<div id="km2"><h3>対象（ページのある開催）</h3><div class="muted">' + (r.targets.map(function (x) { return E(x.venue_name + '（' + (x.venue_code || '場ID なし') + '）' + x.start_date.slice(5) + '〜' + x.end_date.slice(5)); }).join('／') || 'なし') + '</div><h3>開催</h3><table>' + (r.cups.map(function (x) { return '<tr><td>' + E(x.venue_id) + '</td><td>' + E(x.name || '') + '</td><td>' + x.start_date.slice(5) + '〜' + x.end_date.slice(5) + '</td><td>' + jst(x.fetched_at) + '</td></tr>'; }).join('') || '<tr><td class="muted">なし</td></tr>') + '</table>' +
         '<h3>レース（出走表・結果）</h3><table><tr><th>日</th><th>場</th><th>R</th><th>出走表</th><th>結果</th></tr>' + (r.races.map(function (x) { return '<tr><td>' + x.race_date.slice(5) + '</td><td>' + E(x.venue_id) + '</td><td>' + x.races + '</td><td>' + x.cards + '</td><td>' + x.results + '</td></tr>'; }).join('') || '<tr><td colspan="5" class="muted">なし</td></tr>') + '</table>' +
+        '<h3>選手コメント</h3><table><tr><th>日</th><th>場</th><th>種類</th><th>R</th><th>そろった</th><th>人</th></tr>' + ((r.comments || []).map(function (x) { return '<tr><td>' + x.race_date.slice(5) + '</td><td>' + E(x.venue_id) + '</td><td>' + (x.kind === 'inspection' ? '前検日' : 'レース後') + '</td><td>' + x.races + '</td><td>' + x.complete + '</td><td>' + x.got + '/' + x.want + '</td></tr>'; }).join('') || '<tr><td colspan="6" class="muted">なし</td></tr>') + '</table>' +
         (r.errors.length ? '<h3>取得の失敗（新しい順）</h3><table>' + r.errors.map(function (x) { return '<tr><td>' + jst(x.at) + '</td><td>' + (x.status || '') + '</td><td>' + E(x.url) + '</td><td>' + E(x.error || '') + '</td></tr>'; }).join('') + '</table>' : '') + '</div>';
     };
     api('keirin').then(showK);

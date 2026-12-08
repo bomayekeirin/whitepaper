@@ -1,4 +1,4 @@
-// ホワイトペーパー（wpboatkeirin.tokyo） worker.js 第8版（2026-12-08）  ※第8版：天気の加筆（weather.js）。記事に加筆の行（wp_article_lines）  ※第7版：競輪の取得（keirin-fetch.js）を定期実行に、管理画面の「取得」に競輪の状況  ※第6版：競輪の開催名から場名とグレードの重なりを除く（冠の無い開催は開催名なし）  ※第5版：対象開催の自動選定（select.js）。選んだ開催は下書きでページを作り、コードも発行  ※第4版：ホーム画面に追加したときのアイコン・ファビコン（public/ に置き、静的アセットとして配信）  ※第3版：ボートの公式ダウンロードの取得（boat-fetch.js）を定期実行に。管理画面に取得の状況  ※第2版：ホームに小さくロゴ（文字で再現）
+// ホワイトペーパー（wpboatkeirin.tokyo） worker.js 第9版（2026-12-08）  ※第9版：リトルが取りに来る置き場（little.js。/api/little/…、リトル用トークン）。競輪の選手コメントの取得（keirin-fetch.js 第3版）  ※第8版：天気の加筆（weather.js）。記事に加筆の行（wp_article_lines）  ※第7版：競輪の取得（keirin-fetch.js）を定期実行に、管理画面の「取得」に競輪の状況  ※第6版：競輪の開催名から場名とグレードの重なりを除く（冠の無い開催は開催名なし）  ※第5版：対象開催の自動選定（select.js）。選んだ開催は下書きでページを作り、コードも発行  ※第4版：ホーム画面に追加したときのアイコン・ファビコン（public/ に置き、静的アセットとして配信）  ※第3版：ボートの公式ダウンロードの取得（boat-fetch.js）を定期実行に。管理画面に取得の状況  ※第2版：ホームに小さくロゴ（文字で再現）
 // 構成：GitHub のリポジトリ直下に全ファイルを置き、main への push で自動デプロイ（Workers Builds）。
 //   アイコン類（public/ の中）だけは静的アセットとして配信し、それ以外のアドレスはすべてこのファイルが受け取る。
 //     /p/ページID           … 開催ページ（表のページ）。一般ユーザーが入れるのはここだけ
@@ -6,6 +6,7 @@
 //     /admin                … 管理ページ（4桁パスコード）
 //     /api/admin/…          … 管理ページの窓口
 //     /api/hook/materials   … lhh（Muse）からの素材の受け口（Bearer トークン）
+//     /api/little/…         … リトル（lhh）が取りに来る置き場（リトル用の Bearer トークン。little.js）
 //     /                     … 白地の中央に小さくロゴだけ（ホームへは入れない）
 //     それ以外              … 何もない白いページ
 // 型の出どころ：土台は Rehab（フラット構成・フック受付）、コードの照合・回数制限・計測は BattleBank。
@@ -15,6 +16,7 @@ import ADMIN_HTML from './admin.html';
 import { BOAT_SCHEMA, BOAT_TABLES, boatTick, boatStatus } from './boat-fetch.js';
 import { WEATHER_SCHEMA, weatherTick } from './weather.js';
 import { KEIRIN_SCHEMA, KEIRIN_TABLES, keirinTick, keirinStatus } from './keirin-fetch.js';
+import { littleMeetings, littleMeeting } from './little.js';
 import { SELECT_SCHEMA, selectTick, selectStatus, previewCandidates, cleanKeirinName } from './select.js';
 
 // ---------------------------------------------------------------------
@@ -214,6 +216,8 @@ async function route(request, env, url, ctx) {
 
   // lhh（Muse）からの素材
   if (path === '/api/hook/materials' && method === 'POST') return hookMaterials(request, env, url);
+  // リトル（lhh）が取りに来る置き場
+  if (path.startsWith('/api/little/') && method === 'GET') return littleRoute(request, env, url, path.slice('/api/little/'.length));
 
   if (path === '/robots.txt') return new Response('User-agent: *\nDisallow: /\n', { headers: { 'Content-Type': 'text/plain' } });
   // ホームを含め、それ以外は何もない白いページ
@@ -399,6 +403,8 @@ async function adminRoute(request, env, url, p, method) {
     await adminLog(env, 'boat_setting', null, b);
     return json({ ok: true });
   }
+  if (method === 'GET' && p === 'little') return adminLittleInfo(env, url);
+  if (method === 'POST' && p === 'little') return adminLittleIssue(request, env, url);
   if (method === 'GET' && p === 'hook') return adminHookInfo(env, url);
   if (method === 'POST' && p === 'hook') return adminHookIssue(request, env, url);
   return json({ ok: false, error: 'not_found' }, 404);
@@ -633,6 +639,50 @@ async function adminMaterials(env, url) {
   const date = YMD.test(url.searchParams.get('date') || '') ? url.searchParams.get('date') : jstDate();
   const rows = (await env.DB.prepare('SELECT * FROM wp_materials WHERE race_date = ? ORDER BY venue, id').bind(date).all()).results;
   return json({ ok: true, date, materials: rows });
+}
+
+// ---------------------------------------------------------------------
+// リトル（lhh）が取りに来る置き場（little.js）
+//   GET /api/little/meetings?date=YYYY-MM-DD ／ GET /api/little/meeting/ページID?date=YYYY-MM-DD
+//   Authorization: Bearer リトル用トークン（素材フックのトークンとは別。ハッシュで保存し、発行時に1回だけ表示）
+// ---------------------------------------------------------------------
+async function littleRoute(request, env, url, p) {
+  if (url.protocol !== 'https:' && !/^(localhost|127\.0\.0\.1)$/.test(url.hostname)) return json({ ok: false, code: 'https_required' }, 400);
+  const limited = await rateLimit(request, env, 'RL_READ');
+  if (limited) return limited;
+  const mm = /^Bearer\s+(\S+)$/i.exec(request.headers.get('Authorization') || '');
+  if (!mm) return json({ ok: false, code: 'token_missing' }, 401);
+  let lt = null;
+  try { lt = JSON.parse((await getSetting(env, 'little')) || 'null'); } catch (e) { lt = null; }
+  if (!lt || !lt.hash || lt.hash !== (await sha256hex('wpl|' + mm[1]))) return json({ ok: false, code: 'token_invalid' }, 401);
+  const qd = url.searchParams.get('date');
+  if (qd && !YMD.test(qd)) return json({ ok: false, code: 'bad_date' }, 400);
+  if (p === 'meetings') return json(await littleMeetings(env, qd || jstDate()));
+  const m = /^meeting\/([a-z0-9]{10})$/.exec(p);
+  if (m) {
+    const page = await loadPage(env, m[1]);
+    if (!page) return json({ ok: false, code: 'not_found' }, 404);
+    if (qd && (qd < page.start_date || qd > page.end_date)) return json({ ok: false, code: 'date_out_of_range' }, 400);
+    return json(await littleMeeting(env, page, qd || null));
+  }
+  return json({ ok: false, code: 'not_found' }, 404);
+}
+async function adminLittleInfo(env, url) {
+  let lt = null;
+  try { lt = JSON.parse((await getSetting(env, 'little')) || 'null'); } catch (e) { lt = null; }
+  return json({ ok: true, base: url.origin + '/api/little/', issued: !!(lt && lt.hash), issued_at: lt && lt.hash ? lt.at : null });
+}
+async function adminLittleIssue(request, env, url) {
+  const b = await readBody(request);
+  if (b && b.action === 'revoke') {
+    await setSetting(env, 'little', JSON.stringify({ hash: null, at: now() }));
+    await adminLog(env, 'little_revoke');
+    return json({ ok: true });
+  }
+  const token = 'wpl_' + rid(40, 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789');
+  await setSetting(env, 'little', JSON.stringify({ hash: await sha256hex('wpl|' + token), at: now() }));
+  await adminLog(env, 'little_issue');
+  return json({ ok: true, token, base: url.origin + '/api/little/' });      // トークンはこの1回だけ返す
 }
 
 // ---------------------------------------------------------------------

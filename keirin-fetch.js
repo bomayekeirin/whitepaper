@@ -1,15 +1,22 @@
-// ホワイトペーパー keirin-fetch.js 第2版（2026-12-08）  ※第2版：開催コード探しの失敗を記録、今すぐ取得では1時間の待ちを飛ばす、対象の開催を状況に出す
+// ホワイトペーパー keirin-fetch.js 第3版（2026-12-08）  ※第3版：選手コメント（前検日・レース後）の取得  ※第2版：開催コード探しの失敗を記録、今すぐ取得では1時間の待ちを飛ばす、対象の開催を状況に出す
 // 競輪の取得（WinTicket）。対象は開催ページのある開催だけ。AI は使わない。取り方は BattleBank と同じ（Worker は東京配置）。
 //   ・開催の JSON（cups/{開催コード}）：日程（schedules）とレース一覧（races）→ keirin_races。1開催1時間に1回
 //   ・出走表（fields=race,entries,players）と並び予想（fields=linePrediction）：当日・翌日のレース。発走前に2時間ごと取り直す
 //   ・結果（fields=race,entries,results,3連単・3連複・2車単と的中の組）：発走時刻を過ぎたレース。確かめた時刻の古い順
-//   ・1回の定期実行で取りに行く数は MAX_REQ まで（取得元への負担を抑える）
+//   ・選手コメント（第3版。取り方は BattleBank・Brain と同じ）：
+//       前検日コメント … 初日のレース。出走表ページ（?type=inspection_day_interview）の HTML から質問と答えを読む。
+//                        読めなければ選手ごとの interviews（interview_type=1）を試す
+//       レース後コメント … 2日目以降のレース。選手ごとの interviews（interview_type=2）。前日のレース後の発言が入る
+//       開催前日12時から発走まで、そろうまで1時間ごとに見直す。発言は手を加えずに保存（要約はリトル）
+//   ・1回の定期実行で取りに行く数は MAX_REQ まで（取得元への負担を抑える）。コメントは別枠で COMMENT_REQ まで
 
 const now = () => Math.floor(Date.now() / 1000);
 const jstDate = (ts = now()) => new Date((ts + 9 * 3600) * 1000).toISOString().slice(0, 10);
 const addDays = (ymd, n) => jstDate(Math.floor(Date.parse(ymd + 'T12:00:00+09:00') / 1000) + n * 86400);
 const API = 'https://api.winticket.jp/v1/keirin';
 const MAX_REQ = 10;
+const COMMENT_REQ = 10, COMMENT_GAP = 3600;
+const WEB = 'https://www.winticket.jp/keirin';
 const CUP_GAP = 3600, CARD_GAP = 7200;
 const RESULT_RETRY = [120, 300, 600, 1800];
 const BET_FIELD = { trifecta: 3, trio: 3, exacta: 2 };
@@ -22,8 +29,11 @@ export const KEIRIN_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS keirin_lines ( race_date TEXT NOT NULL, venue_id TEXT NOT NULL, race_no INTEGER NOT NULL, line_type TEXT, lines_json TEXT, fetched_at INTEGER, PRIMARY KEY (race_date, venue_id, race_no) )`,
   `CREATE TABLE IF NOT EXISTS keirin_results ( race_date TEXT NOT NULL, venue_id TEXT NOT NULL, race_no INTEGER NOT NULL, status TEXT NOT NULL CHECK (status IN ('settled','cancelled')), order_json TEXT, payouts_json TEXT, scratched_json TEXT, raw_results TEXT, fetched_at INTEGER NOT NULL, PRIMARY KEY (race_date, venue_id, race_no) )`,
   `CREATE TABLE IF NOT EXISTS keirin_fetch_log ( id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, url TEXT, status INTEGER, error TEXT )`,
+  // 第3版：選手コメント。kind＝inspection（前検日）／after（レース後。2日目以降のレースに、その選手の前走の発言）。threads＝[{question, answer}]
+  `CREATE TABLE IF NOT EXISTS keirin_comments ( race_date TEXT NOT NULL, venue_id TEXT NOT NULL, race_no INTEGER NOT NULL, car_no INTEGER NOT NULL, kind TEXT NOT NULL, player_id TEXT, name TEXT, head TEXT, threads_json TEXT NOT NULL, src TEXT, fetched_at INTEGER NOT NULL, PRIMARY KEY (race_date, venue_id, race_no, car_no, kind) )`,
+  `CREATE TABLE IF NOT EXISTS keirin_comment_state ( race_date TEXT NOT NULL, venue_id TEXT NOT NULL, race_no INTEGER NOT NULL, kind TEXT NOT NULL, checked_at INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0, got INTEGER NOT NULL DEFAULT 0, want INTEGER NOT NULL DEFAULT 0, complete INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (race_date, venue_id, race_no, kind) )`,
 ];
-export const KEIRIN_TABLES = 6;
+export const KEIRIN_TABLES = 8;
 
 async function getJson(env, url, budget) {
   if (budget.n <= 0) return { skipped: true };
@@ -36,6 +46,23 @@ async function getJson(env, url, budget) {
     if (res.ok) {
       try { return { ok: true, j: JSON.parse(text) }; } catch (e) { err = 'bad_json ' + text.slice(0, 80); }
     } else err = text.slice(0, 120);
+  } catch (e) { err = String(e && e.message ? e.message : e).slice(0, 120); }
+  let where = url;
+  try { const u = new URL(url); where = u.pathname + u.search.slice(0, 80); } catch (e) { /* そのまま */ }
+  await env.DB.prepare('INSERT INTO keirin_fetch_log (at, url, status, error) VALUES (?, ?, ?, ?)').bind(now(), where, status, err).run();
+  return { ok: false, status, err };
+}
+
+async function getText(env, url, budget) {
+  if (budget.n <= 0) return { skipped: true };
+  budget.n--;
+  let status = 0, err = null;
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(15000), headers: { 'User-Agent': 'Mozilla/5.0', 'Accept-Language': 'ja' } });
+    status = res.status;
+    const text = await res.text();
+    if (res.ok) return { ok: true, text };
+    err = text.slice(0, 120);
   } catch (e) { err = String(e && e.message ? e.message : e).slice(0, 120); }
   let where = url;
   try { const u = new URL(url); where = u.pathname + u.search.slice(0, 80); } catch (e) { /* そのまま */ }
@@ -208,6 +235,115 @@ async function refreshResults(env, budget) {
   }
 }
 
+// 4. 選手コメント（第3版）
+const strip = (h) => String(h || '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, ' ').trim();
+
+// 前検日コメントのページ（HTML）を読む。Brain の extractInterviews と同じ目印（InterviewQA___Question の要素と、その後の Text___Text の段落、Bib___Wrapper の車番、/players/ のリンクの名前）
+export function parseInspectionHtml(html) {
+  const items = [];
+  const qRe = /<([a-z0-9]+)[^>]*class="[^"]*InterviewQA___Question[^"]*"[^>]*>([\s\S]*?)<\/\1>/g;
+  let m;
+  while ((m = qRe.exec(html))) {
+    const q = strip(m[2]);
+    const after = html.slice(qRe.lastIndex, qRe.lastIndex + 6000);
+    let a = '';
+    const aRe = /<p[^>]*class="[^"]*Text___Text[^"]*"[^>]*>([\s\S]*?)<\/p>/g;
+    let am;
+    while ((am = aRe.exec(after))) {
+      if (/InterviewQA___Question/.test(after.slice(0, am.index))) break;      // 次の選手の質問まで来たらやめる
+      const t = strip(am[1]);
+      if (t && t !== q) { a = t; break; }
+    }
+    if (!a) continue;
+    const before = html.slice(Math.max(0, m.index - 8000), m.index);
+    let car = null, name = '';
+    const bibs = [...before.matchAll(/class="[^"]*Bib___Wrapper[^"]*"[^>]*>([\s\S]*?)<\/(?:div|span)>/g)];
+    if (bibs.length) { const n = parseInt(strip(bibs[bibs.length - 1][1]), 10); if (n >= 1 && n <= 9) car = n; }
+    const links = [...before.matchAll(/<a[^>]*href="[^"]*\/players\/[^"]*"[^>]*>([\s\S]*?)<\/a>/g)];
+    if (links.length) name = strip(links[links.length - 1][1]).slice(0, 30);
+    items.push({ car, name, threads: [{ question: q.slice(0, 300), answer: a.slice(0, 1500) }] });
+  }
+  return items;
+}
+
+async function interviewsOf(env, r, playerId, type, budget) {
+  const base = `${API}/cups/${r.cup_code}/schedules/${r.day_no}/races/${r.race_no}`;
+  const g = await getJson(env, `${base}/players/${encodeURIComponent(playerId)}/interviews/text?interview_type=${type}&pfm=web`, budget);
+  if (!g.ok || !g.j) return g.skipped ? undefined : null;
+  const d = g.j;
+  const ivs = Array.isArray(d.interviews) ? d.interviews : [];
+  const iv = ivs.find((v) => v.interviewType === type && v.threads && v.threads.length) || ivs.find((v) => v.threads && v.threads.length);
+  if (!iv) return null;
+  let head = '';
+  const res = (d.results || []).find((x) => x.raceId === iv.raceId) || null;
+  if (res && type === 2) {
+    const dayLbl = res.day === 1 ? '初日' : (res.day ? res.day + '日目' : '');
+    const ord = (res.hasAccident && res.accidentName) ? res.accidentName : (res.order ? res.order + '着' : '');
+    head = [dayLbl, res.raceType3 || '', ord].filter(Boolean).join(' ');
+  }
+  const threads = iv.threads.slice(0, 12).map((x) => ({ question: String((x && x.question) || '').slice(0, 300), answer: String((x && x.answer) || '').slice(0, 1500) }));
+  return { head: head.slice(0, 60), threads, race_id: iv.raceId == null ? null : String(iv.raceId) };
+}
+
+async function refreshComments(env, budget) {
+  const t = now(), today = jstDate(t);
+  const hourJst = new Date((t + 9 * 3600) * 1000).getUTCHours();
+  const dates = hourJst >= 12 ? [today, addDays(today, 1)] : [today];
+  // 出走表のあるレースのうち、発走前で、まだそろっていないもの
+  const due = (await env.DB.prepare(
+    `SELECT r.*, s.tries, s.complete FROM keirin_races r
+       LEFT JOIN keirin_comment_state s ON s.race_date = r.race_date AND s.venue_id = r.venue_id AND s.race_no = r.race_no AND s.kind = CASE WHEN r.day_no = 1 THEN 'inspection' ELSE 'after' END
+      WHERE r.race_date IN (${dates.map(() => '?').join(',')}) AND r.cancel = 0 AND r.card_at IS NOT NULL AND (r.start_at IS NULL OR r.start_at > ?)
+        AND COALESCE(s.complete, 0) = 0 AND (s.checked_at IS NULL OR s.checked_at < ?)
+      ORDER BY s.checked_at IS NOT NULL, r.start_at LIMIT 3`
+  ).bind(...dates, t, t - COMMENT_GAP).all()).results;
+  for (const r of due) {
+    if (budget.n < 2) break;
+    const kind = r.day_no === 1 ? 'inspection' : 'after';
+    const entries = (await env.DB.prepare('SELECT car_no, player_id, name FROM keirin_entries WHERE race_date = ? AND venue_id = ? AND race_no = ? AND absent = 0 ORDER BY car_no')
+      .bind(r.race_date, r.venue_id, r.race_no).all()).results;
+    if (!entries.length) continue;
+    const got = new Map();
+    let src = '';
+    if (kind === 'inspection') {
+      const h = await getText(env, `${WEB}/${r.venue_id}/racecard/${r.cup_code}/${r.day_no}/${r.race_no}?type=inspection_day_interview`, budget);
+      if (h.ok) {
+        const items = parseInspectionHtml(h.text);
+        for (const it of items) {
+          let e = it.car ? entries.find((x) => x.car_no === it.car) : null;
+          if (!e && it.name) e = entries.find((x) => x.name && (x.name === it.name || it.name.includes(x.name) || x.name.includes(it.name)));
+          if (e && !got.has(e.car_no)) got.set(e.car_no, { head: '', threads: it.threads });
+        }
+        src = 'html';
+        if (!items.length) {
+          const marks = ['InterviewQA', 'Text___Text', 'Bib___Wrapper', '__NEXT_DATA__', 'interview'].map((k) => k + ':' + (h.text.split(k).length - 1)).join(' ');
+          await env.DB.prepare('INSERT INTO keirin_fetch_log (at, url, status, error) VALUES (?, ?, ?, ?)').bind(now(), `inspection ${r.venue_id} ${r.race_date} ${r.race_no}R`, 200, ('no_items len=' + h.text.length + ' ' + marks).slice(0, 200)).run();
+        }
+      }
+    }
+    // 前検日の HTML で読めなかった選手と、レース後コメントは、選手ごとの interviews
+    const type = kind === 'inspection' ? 1 : 2;
+    for (const e of entries) {
+      if (got.has(e.car_no) || !e.player_id) continue;
+      if (budget.n < 1) break;
+      const iv = await interviewsOf(env, r, e.player_id, type, budget);
+      if (iv && iv.threads.length) { got.set(e.car_no, iv); if (!src || src === 'html') src = src ? 'html+api' : 'api'; }
+    }
+    const stmts = [];
+    for (const [car, v] of got) {
+      const e = entries.find((x) => x.car_no === car) || {};
+      stmts.push(env.DB.prepare('INSERT OR REPLACE INTO keirin_comments (race_date, venue_id, race_no, car_no, kind, player_id, name, head, threads_json, src, fetched_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
+        .bind(r.race_date, r.venue_id, r.race_no, car, kind, e.player_id || null, e.name || null, v.head || null, JSON.stringify(v.threads), src || null, t));
+    }
+    const prev = (await env.DB.prepare('SELECT car_no FROM keirin_comments WHERE race_date = ? AND venue_id = ? AND race_no = ? AND kind = ?').bind(r.race_date, r.venue_id, r.race_no, kind).all()).results.map((x) => x.car_no);
+    const total = entries.filter((e) => got.has(e.car_no) || prev.includes(e.car_no)).length;
+    stmts.push(env.DB.prepare(`INSERT INTO keirin_comment_state (race_date, venue_id, race_no, kind, checked_at, tries, got, want, complete) VALUES (?,?,?,?,?,1,?,?,?)
+      ON CONFLICT(race_date, venue_id, race_no, kind) DO UPDATE SET checked_at = excluded.checked_at, tries = tries + 1, got = MAX(got, excluded.got), want = excluded.want, complete = excluded.complete`)
+      .bind(r.race_date, r.venue_id, r.race_no, kind, t, total, entries.length, total >= entries.length ? 1 : 0));
+    await env.DB.batch(stmts);
+  }
+}
+
 export async function keirinTick(env, force) {
   const off = await env.DB.prepare("SELECT value FROM wp_settings WHERE name = 'keirin_fetch_off'").first();
   if (off && off.value === '1' && !force) return;
@@ -215,6 +351,7 @@ export async function keirinTick(env, force) {
   await refreshCups(env, budget);
   await refreshResults(env, budget);
   await refreshCards(env, budget);
+  await refreshComments(env, { n: COMMENT_REQ, force: !!force });
   if (Math.random() < 0.01) await env.DB.prepare('DELETE FROM keirin_fetch_log WHERE at < ?').bind(now() - 14 * 86400).run();
 }
 
@@ -228,8 +365,11 @@ export async function keirinStatus(env) {
      WHERE r.race_date >= ? GROUP BY r.race_date, r.venue_id ORDER BY r.race_date, r.venue_id`
   ).bind(addDays(today, -2)).all()).results;
   const errors = (await env.DB.prepare('SELECT at, url, status, error FROM keirin_fetch_log ORDER BY id DESC LIMIT 10').all()).results;
+  const comments = (await env.DB.prepare(
+    'SELECT race_date, venue_id, kind, COUNT(*) AS races, SUM(complete) AS complete, SUM(got) AS got, SUM(want) AS want FROM keirin_comment_state WHERE race_date >= ? GROUP BY race_date, venue_id, kind ORDER BY race_date, venue_id'
+  ).bind(addDays(today, -2)).all()).results;
   const targets = (await env.DB.prepare(
     "SELECT venue_code, venue_name, start_date, end_date FROM wp_pages WHERE sport = 'keirin' AND status != 'closed' AND end_date >= ? AND start_date <= ?"
   ).bind(addDays(today, -1), addDays(today, 1)).all()).results;
-  return { cups, races, errors, targets };
+  return { cups, races, errors, targets, comments };
 }
