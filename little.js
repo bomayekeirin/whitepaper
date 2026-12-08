@@ -79,7 +79,11 @@ export async function littleMeeting(env, page, date) {
   const extra = page.sport === 'keirin'
     ? { cup: await env.DB.prepare('SELECT cup_code, name, start_date, end_date FROM keirin_cups WHERE venue_id = ? AND start_date = ?').bind(page.venue_code, page.start_date).first() }
     : { boat_titles: (await env.DB.prepare('SELECT race_date, title, day_no FROM boat_meetings WHERE jcd = ? AND race_date >= ? AND race_date <= ? ORDER BY race_date').bind(page.venue_code, page.start_date, page.end_date).all()).results };
-  return { ok: true, version: BUNDLE_VERSION, generated_at: now(), meeting: meetingOf(page), ...extra, days, notes: NOTES[page.sport] };
+  // この開催で記録した買い目と照合の結果（振り返り用）
+  const bq = date ? env.DB.prepare('SELECT race_date, race_no, bet_type, combo, stake, pattern, attrs, status, payout_yen, return_yen, popularity, late, source, created_at FROM wp_bets WHERE page_id = ? AND race_date = ? ORDER BY race_date, race_no, id').bind(page.id, date)
+    : env.DB.prepare('SELECT race_date, race_no, bet_type, combo, stake, pattern, attrs, status, payout_yen, return_yen, popularity, late, source, created_at FROM wp_bets WHERE page_id = ? ORDER BY race_date, race_no, id').bind(page.id);
+  const bets = (await bq.all()).results.map((b) => ({ ...b, attrs: parse(b.attrs) }));
+  return { ok: true, version: BUNDLE_VERSION, generated_at: now(), meeting: meetingOf(page), ...extra, days, bets, notes: { ...NOTES[page.sport], bets: 'この開催で記録した買い目（/api/hook/bets・管理画面）。status：pending＝結果待ち、hit＝的中、miss＝不的中、void＝返還、skip＝見送り、unsupported＝照合できない式。return_yen は stake あたりの払戻' } };
 }
 
 // 束の読み方（リトル向けの短い説明。束に毎回入れる）

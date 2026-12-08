@@ -54,7 +54,7 @@ td,th{border-bottom:1px solid #eee;padding:4px 6px;text-align:left}
   <div class="err" id="pce"></div>
 </div>
 <div id="app" class="hide">
-  <header><b>White Paper 管理</b><nav><button data-go="home">一覧</button><button data-go="new">作成</button><button data-go="hook">素材</button><button data-go="boat">取得</button></nav></header>
+  <header><b>White Paper 管理</b><nav><button data-go="home">一覧</button><button data-go="new">作成</button><button data-go="stats">成績</button><button data-go="hook">素材</button><button data-go="boat">取得</button></nav></header>
   <main id="main"></main>
 </div>
 <script>
@@ -89,7 +89,7 @@ $('#pcb').onclick = function () {
     });
 };
 $('#pc').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('#pcb').click(); });
-document.querySelectorAll('header [data-go]').forEach(function (b) { b.onclick = function () { ({ home: home, 'new': newPage, hook: hookView, boat: boatView })[b.dataset.go](); }; });
+document.querySelectorAll('header [data-go]').forEach(function (b) { b.onclick = function () { ({ home: home, 'new': newPage, stats: statsView, hook: hookView, boat: boatView })[b.dataset.go](); }; });
 
 function copyBtn(text) {
   var b = document.createElement('button'); b.className = 's'; b.textContent = 'コピー';
@@ -250,6 +250,36 @@ function pageView(id) {
         .then(function (r) { if (r.ok) pageView(id); else $('#am').innerHTML = '<div class="err">加筆できません（' + E(r.error) + '）</div>'; });
     };
 
+    // 買い目と結果
+    var cb = document.createElement('div'); cb.className = 'card'; cb.innerHTML = '<h2>買い目と結果</h2><div id="bl" class="muted">読み込み中</div>'; main.appendChild(cb);
+    var raceOpts = ''; for (var rn = 1; rn <= 12; rn++) raceOpts += '<option value="' + rn + '">' + rn + 'R</option>';
+    var dateOpts = ''; for (var dd = 0; dd < p.days; dd++) { var dt = new Date(Date.parse(p.start_date + 'T12:00:00+09:00') + dd * 86400000 + 9 * 3600000).toISOString().slice(0, 10); dateOpts += '<option value="' + dt + '"' + (dd + 1 === p.day ? ' selected' : '') + '>' + (dd + 1) + '日目 ' + dt.slice(5) + '</option>'; }
+    var bf = document.createElement('div');
+    bf.innerHTML = '<h3>手入力</h3><div class="row2"><div><label>日</label><select id="bd">' + dateOpts + '</select></div><div><label>レース</label><select id="br">' + raceOpts + '</select></div></div>' +
+      '<label>買い目（1行に1点。例：3連単 1-2-3 ／ 2連複 1=4 200）</label><textarea id="bt" placeholder="3連単 1-2-3\n3連単 1-2-4"></textarea>' +
+      '<label>生成パターン（任意）</label><input id="bp"><label><input type="checkbox" id="bs" style="width:auto"> 見送り</label><button class="b" id="bb">記録する</button><div id="bm"></div>';
+    cb.appendChild(bf);
+    var loadBets = function () {
+      api('bets?page_id=' + id).then(function (r) {
+        var BT = { trifecta: '3連単', trio: '3連複', exacta: '2連単', quinella: '2連複', wide: 'ワイド', win: '単勝', place: '複勝', skip: '見送り' };
+        var BS = { pending: '結果待ち', hit: '的中', miss: '不的中', void: '返還', skip: '見送り', unsupported: '照合不可' };
+        var sum = { stake: 0, ret: 0 };
+        r.bets.forEach(function (b) { if (b.status === 'hit' || b.status === 'miss') { sum.stake += b.stake; sum.ret += b.return_yen || 0; } });
+        $('#bl').outerHTML = '<div id="bl">' + (r.bets.length ? '<div>精算済み：購入 ' + sum.stake.toLocaleString() + '円／払戻 ' + sum.ret.toLocaleString() + '円／回収率 ' + (sum.stake ? Math.round(sum.ret / sum.stake * 1000) / 10 : 0) + '%</div><table><tr><th>日</th><th>R</th><th>式</th><th>組</th><th>金額</th><th>結果</th><th>払戻</th><th>出所</th></tr>' + r.bets.map(function (b) {
+          return '<tr><td>' + b.race_date.slice(5) + '</td><td>' + b.race_no + '</td><td>' + (BT[b.bet_type] || b.bet_type) + '</td><td>' + E(b.combo || '') + '</td><td>' + b.stake + '</td><td>' + (BS[b.status] || b.status) + (b.late ? '（締切後）' : '') + '</td><td>' + (b.return_yen ? b.return_yen.toLocaleString() : '') + '</td><td>' + E(b.source) + (b.pattern ? '・' + E(b.pattern) : '') + '</td></tr>';
+        }).join('') + '</table>' : '<div class="muted">まだありません</div>') + '</div>';
+      });
+    };
+    loadBets();
+    setTimeout(function () {
+      $('#bb').onclick = function () {
+        var bets = [];
+        $('#bt').value.split('\n').forEach(function (ln) { var m = ln.trim().split(/\s+/); if (m[0] && m[1]) bets.push({ type: m[0], combo: m[1], stake: m[2] ? Number(m[2]) : 100 }); });
+        api('bets', { method: 'POST', body: { page_id: id, race_date: $('#bd').value, race_no: Number($('#br').value), pattern: $('#bp').value || null, skip: $('#bs').checked, bets: bets } })
+          .then(function (r) { $('#bm').innerHTML = r.ok ? '<div>' + r.count + '件記録' + (r.late ? '（締切後）' : '') + '</div>' : '<div class="err">記録できません（' + E(r.code) + (r.value ? '：' + E(String(r.value)) : '') + '）</div>'; if (r.ok) { $('#bt').value = ''; loadBets(); } });
+      };
+    });
+
     // 計測
     var c4 = document.createElement('div'); c4.className = 'card';
     var rows = j.stats.views.map(function (v) {
@@ -267,6 +297,32 @@ function pageView(id) {
     }).join('');
     main.appendChild(c5);
   });
+}
+
+function statsView() {
+  clearInterval(timer);
+  var main = $('#main'); main.innerHTML = '';
+  var c = document.createElement('div'); c.className = 'card';
+  var G = { venue: '場', sport: '競技', day_no: '日次', grade: 'グレード', slot: '帯', race_type: 'レース種別', race_class: '級', field_size: '車立て・艇数', pattern: '生成パターン', bet_type: '式', month: '月', date: '日', source: '入口' };
+  var opts = function (sel) { var h = '<option value="">（なし）</option>'; for (var k in G) h += '<option value="' + k + '"' + (k === sel ? ' selected' : '') + '>' + G[k] + '</option>'; return h; };
+  c.innerHTML = '<h2>成績（累積）</h2><div class="muted">精算済み（的中・不的中・返還）の買い目を集計。的中率はレース単位、回収率は払戻÷購入（返還を除く）。締切後に入った買い目は除く。</div>' +
+    '<div class="row2"><div><label>切り口1</label><select id="g1">' + opts('venue') + '</select></div><div><label>切り口2</label><select id="g2">' + opts('') + '</select></div></div>' +
+    '<div class="row2"><div><label>競技</label><select id="gs"><option value="">両方</option><option value="keirin">競輪</option><option value="boat">ボート</option></select></div><div><label>属性（attrs のキー。任意）</label><input id="ga" placeholder="例：confidence"></div></div>' +
+    '<div class="row2"><div><label>から</label><input id="gf" type="date"></div><div><label>まで</label><input id="gt" type="date"></div></div>' +
+    '<button class="b" id="gg">集計</button> <button class="s" id="gx">今すぐ照合</button><div id="gr"></div>';
+  main.appendChild(c);
+  var run = function () {
+    var g = [$('#g1').value, $('#g2').value].filter(Boolean); if ($('#ga').value.trim()) g.push('attr:' + $('#ga').value.trim()); if (!g.length) g = ['sport'];
+    var q = 'stats?group=' + encodeURIComponent(g.join(',')) + ($('#gs').value ? '&sport=' + $('#gs').value : '') + ($('#gf').value ? '&from=' + $('#gf').value : '') + ($('#gt').value ? '&to=' + $('#gt').value : '');
+    api(q).then(function (r) {
+      if (!r.ok) { $('#gr').innerHTML = '<div class="err">' + E(r.code) + '</div>'; return; }
+      $('#gr').innerHTML = '<div class="muted">結果待ち・照合不可 ' + r.waiting + '件／見送り ' + r.skips + '件</div><table><tr>' + r.groups.map(function (x) { return '<th>' + E(G[x] || x) + '</th>'; }).join('') + '<th>R</th><th>的中R</th><th>的中率</th><th>点</th><th>購入</th><th>払戻</th><th>回収率</th><th>最高払戻</th></tr>' +
+        (r.rows.map(function (x) { return '<tr>' + x.keys.map(function (k) { return '<td>' + E(k == null ? '—' : String(k)) + '</td>'; }).join('') + '<td>' + x.races + '</td><td>' + x.hit_races + '</td><td>' + (x.hit_rate == null ? '' : x.hit_rate + '%') + '</td><td>' + x.bets + '</td><td>' + x.stake.toLocaleString() + '</td><td>' + x.ret.toLocaleString() + '</td><td>' + (x.roi == null ? '' : x.roi + '%') + '</td><td>' + (x.max_payout ? x.max_payout.toLocaleString() : '') + '</td></tr>'; }).join('') || '<tr><td class="muted" colspan="9">まだありません</td></tr>') + '</table>';
+    });
+  };
+  $('#gg').onclick = run;
+  $('#gx').onclick = function () { api('settle', { method: 'POST', body: {} }).then(run); };
+  run();
 }
 
 function hookView() {

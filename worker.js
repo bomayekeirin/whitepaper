@@ -1,4 +1,4 @@
-// ホワイトペーパー（wpboatkeirin.tokyo） worker.js 第10版（2026-12-08）  ※第10版：ボートの選手コメント（boat-comments.js。各場サイトから）  ※第9版：リトルが取りに来る置き場（little.js。/api/little/…、リトル用トークン）。競輪の選手コメントの取得（keirin-fetch.js 第3版）  ※第8版：天気の加筆（weather.js）。記事に加筆の行（wp_article_lines）  ※第7版：競輪の取得（keirin-fetch.js）を定期実行に、管理画面の「取得」に競輪の状況  ※第6版：競輪の開催名から場名とグレードの重なりを除く（冠の無い開催は開催名なし）  ※第5版：対象開催の自動選定（select.js）。選んだ開催は下書きでページを作り、コードも発行  ※第4版：ホーム画面に追加したときのアイコン・ファビコン（public/ に置き、静的アセットとして配信）  ※第3版：ボートの公式ダウンロードの取得（boat-fetch.js）を定期実行に。管理画面に取得の状況  ※第2版：ホームに小さくロゴ（文字で再現）
+// ホワイトペーパー（wpboatkeirin.tokyo） worker.js 第11版（2026-12-08）  ※第11版：買い目の記録・結果照合・累積の集計（bets.js。/api/hook/bets、管理画面の買い目と成績）  ※第10版：ボートの選手コメント（boat-comments.js。各場サイトから）  ※第9版：リトルが取りに来る置き場（little.js。/api/little/…、リトル用トークン）。競輪の選手コメントの取得（keirin-fetch.js 第3版）  ※第8版：天気の加筆（weather.js）。記事に加筆の行（wp_article_lines）  ※第7版：競輪の取得（keirin-fetch.js）を定期実行に、管理画面の「取得」に競輪の状況  ※第6版：競輪の開催名から場名とグレードの重なりを除く（冠の無い開催は開催名なし）  ※第5版：対象開催の自動選定（select.js）。選んだ開催は下書きでページを作り、コードも発行  ※第4版：ホーム画面に追加したときのアイコン・ファビコン（public/ に置き、静的アセットとして配信）  ※第3版：ボートの公式ダウンロードの取得（boat-fetch.js）を定期実行に。管理画面に取得の状況  ※第2版：ホームに小さくロゴ（文字で再現）
 // 構成：GitHub のリポジトリ直下に全ファイルを置き、main への push で自動デプロイ（Workers Builds）。
 //   アイコン類（public/ の中）だけは静的アセットとして配信し、それ以外のアドレスはすべてこのファイルが受け取る。
 //     /p/ページID           … 開催ページ（表のページ）。一般ユーザーが入れるのはここだけ
@@ -6,6 +6,7 @@
 //     /admin                … 管理ページ（4桁パスコード）
 //     /api/admin/…          … 管理ページの窓口
 //     /api/hook/materials   … lhh（Muse）からの素材の受け口（Bearer トークン）
+//     /api/hook/bets        … lhh（リトル）からの買い目の受け口（素材と同じトークン。bets.js）
 //     /api/little/…         … リトル（lhh）が取りに来る置き場（リトル用の Bearer トークン。little.js）
 //     /                     … 白地の中央に小さくロゴだけ（ホームへは入れない）
 //     それ以外              … 何もない白いページ
@@ -18,6 +19,7 @@ import { WEATHER_SCHEMA, weatherTick } from './weather.js';
 import { BOAT_COMMENT_SCHEMA, boatCommentTick, boatCommentStatus } from './boat-comments.js';
 import { KEIRIN_SCHEMA, KEIRIN_TABLES, keirinTick, keirinStatus } from './keirin-fetch.js';
 import { littleMeetings, littleMeeting } from './little.js';
+import { BETS_SCHEMA, addBets, settleTick, listBets, betStats } from './bets.js';
 import { SELECT_SCHEMA, selectTick, selectStatus, previewCandidates, cleanKeirinName } from './select.js';
 
 // ---------------------------------------------------------------------
@@ -106,7 +108,7 @@ async function ensureSchema(env) {
   if (schemaReady) return;
   const row = await env.DB.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND (name LIKE 'wp_%' OR name LIKE 'boat_%')").first();
   const row2 = await env.DB.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name LIKE 'keirin_%'").first();
-  if (!row || row.n < 12 + BOAT_TABLES + BOAT_COMMENT_SCHEMA.length + SELECT_SCHEMA.length + WEATHER_SCHEMA.length || !row2 || row2.n < KEIRIN_TABLES) await env.DB.batch([...SCHEMA, ...BOAT_SCHEMA, ...BOAT_COMMENT_SCHEMA, ...SELECT_SCHEMA, ...KEIRIN_SCHEMA, ...WEATHER_SCHEMA].map((q) => env.DB.prepare(q)));
+  if (!row || row.n < 13 + BOAT_TABLES + BOAT_COMMENT_SCHEMA.length + SELECT_SCHEMA.length + WEATHER_SCHEMA.length || !row2 || row2.n < KEIRIN_TABLES) await env.DB.batch([...SCHEMA, ...BETS_SCHEMA, ...BOAT_SCHEMA, ...BOAT_COMMENT_SCHEMA, ...SELECT_SCHEMA, ...KEIRIN_SCHEMA, ...WEATHER_SCHEMA].map((q) => env.DB.prepare(q)));
   // 後から足した列（第5版：wp_pages.origin＝'auto' は自動選定で作ったページ）
   const cols = (await env.DB.prepare("SELECT name FROM pragma_table_info('wp_pages')").all()).results.map((c) => c.name);
   if (!cols.includes('origin')) await env.DB.prepare('ALTER TABLE wp_pages ADD COLUMN origin TEXT').run();
@@ -191,6 +193,11 @@ export default {
       console.error('scheduled error:', e && e.stack ? e.stack : e);
     }
     try {
+      await settleTick(env);      // 第11版：買い目の結果照合
+    } catch (e) {
+      console.error('settle error:', e && e.stack ? e.stack : e);
+    }
+    try {
       await boatCommentTick(env);      // 第10版：ボートの選手コメント（ほかの取得を止めないよう別に囲む）
     } catch (e) {
       console.error('boat comment error:', e && e.stack ? e.stack : e);
@@ -222,6 +229,7 @@ async function route(request, env, url, ctx) {
 
   // lhh（Muse）からの素材
   if (path === '/api/hook/materials' && method === 'POST') return hookMaterials(request, env, url);
+  if (path === '/api/hook/bets' && method === 'POST') return hookBets(request, env, url);
   // リトル（lhh）が取りに来る置き場
   if (path.startsWith('/api/little/') && method === 'GET') return littleRoute(request, env, url, path.slice('/api/little/'.length));
 
@@ -409,6 +417,10 @@ async function adminRoute(request, env, url, p, method) {
     await adminLog(env, 'boat_setting', null, b);
     return json({ ok: true });
   }
+  if (method === 'GET' && p === 'bets') return json({ ok: true, bets: await listBets(env, String(url.searchParams.get('page_id') || '')) });
+  if (method === 'POST' && p === 'bets') { const r = await addBets(env, await readBody(request, 30000), 'admin'); return json(r, r.ok ? 200 : 400); }
+  if (method === 'GET' && p === 'stats') return json(await betStats(env, Object.fromEntries(url.searchParams)));
+  if (method === 'POST' && p === 'settle') { await settleTick(env); return json({ ok: true }); }
   if (method === 'GET' && p === 'little') return adminLittleInfo(env, url);
   if (method === 'POST' && p === 'little') return adminLittleIssue(request, env, url);
   if (method === 'GET' && p === 'hook') return adminHookInfo(env, url);
@@ -623,6 +635,19 @@ async function hookMaterials(request, env, url) {
     if (d2) return json({ ok: true, duplicate: true, id: d2.id });
     throw e;
   }
+}
+// 買い目の受け口（lhh）。素材と同じトークン。1分に30回まで
+async function hookBets(request, env, url) {
+  if (url.protocol !== 'https:' && !/^(localhost|127\.0\.0\.1)$/.test(url.hostname)) return json({ ok: false, code: 'https_required' }, 400);
+  const mm = /^Bearer\s+(\S+)$/i.exec(request.headers.get('Authorization') || '');
+  if (!mm) return json({ ok: false, code: 'token_missing' }, 401);
+  let hk = null;
+  try { hk = JSON.parse((await getSetting(env, 'hook')) || 'null'); } catch (e) { hk = null; }
+  if (!hk || !hk.hash || hk.hash !== (await sha256hex('wph|' + mm[1]))) return json({ ok: false, code: 'token_invalid' }, 401);
+  const c = await env.DB.prepare("SELECT COUNT(*) AS n FROM wp_bets WHERE source = 'hook' AND created_at > ?").bind(now() - 60).first();
+  if (c && c.n >= 600) return json({ ok: false, code: 'rate_limited' }, 429, { 'Retry-After': '60' });
+  const r = await addBets(env, await readBody(request, 60000), 'hook');
+  return json(r, r.ok ? (r.duplicate ? 200 : 201) : 400);
 }
 async function adminHookInfo(env, url) {
   let hk = null;
