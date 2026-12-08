@@ -385,6 +385,12 @@ function hookView() {
         api('little', { method: 'POST', body: { action: 'issue' } }).then(function (r) { copyBlock(cl, 'トークン（この画面でだけ表示。リトルに渡す）', r.token); lb.remove(); });
       };
       cl.appendChild(lb);
+      // ポスト・買い目の送信をリトル用トークンでも受け付けるか（記事は送信用トークンだけ）
+      var w = document.createElement('div'); w.style.marginTop = '10px';
+      w.innerHTML = '<div>ポスト・買い目の送信（このトークンで）：<b>' + (L.little_write ? '受け付ける' : '受け付けない') + '</b></div><div class="muted">記事の加筆は、送信用トークン（wph_）だけ</div>';
+      var wb = document.createElement('button'); wb.className = 's'; wb.textContent = L.little_write ? '受け付けないにする' : '受け付けるにする';
+      wb.onclick = function () { api('little/write', { method: 'POST', body: { on: !L.little_write } }).then(function () { hookView(); }); };
+      w.appendChild(wb); cl.appendChild(w);
     });
     var cc = document.createElement('div'); cc.className = 'card'; cc.innerHTML = '<h2>収集用トークン（GitHub Actions）</h2><div class="muted">ボートの前日予想 PDF のコメントを読む定期処理（GitHub のリポジトリの Actions）が使う。発行したら、GitHub のリポジトリの Settings → Secrets and variables → Actions に WP_COLLECTOR_TOKEN という名前で登録する。</div>'; main.appendChild(cc);
     api('collector').then(function (C) {
