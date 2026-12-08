@@ -1,9 +1,15 @@
-// ホワイトペーパー weather.js 第1版（2026-12-08）
+// ホワイトペーパー weather.js 第2版（2026-12-08）
 // 天気ブロック（構造取得・AI不要）。Open-Meteo の予報を、各レースの発走（ボートは締切予定）の30分前に1行ずつ加筆する。
 //   書式（2026-12-08 ボンバイエ決定：1レース1行で下に加筆）：
 //     1R 15:15 曇 降水20% 風2.5m 北西（14:45加筆済み）
 //     降水量（mm）は、その時刻の予報で降水があるときだけ足す
 //   足した行は書き換えない（wp_article_lines。加筆のみ）。記事は開催ページ×日ごとに1つ（kind=weather）
+//   風の向き（第2版 2026-12-08 ボンバイエ決定）：
+//     競輪 … 風3.0m 南（バック向かい風）。向かい風になる側の直線の名前で書く。横からは（横風）。屋内は（屋内）
+//     ボート … 追い風3.0m 南 ／ 向かい風3.0m 北 ／ 横風3.0m 東。基準はホームを1マークへ向かう向き
+//     向きの基準（HOME）：ホームを走る向き（真北0・時計回りの度）。地図データと航空写真から求めた値。
+//     確かめが済んでいない場は表に入れない（その場は方角だけ書く）。0.5m未満は向きを付けない
+//   取得した値は wp_weather_races にも数値で残す（リトルへ渡す出口用。2026-12-08 方針）
 //   位置：場の住所の市町村の代表点（Open-Meteo の地名検索で取得し、都道府県が一致することを確かめた値。2026-12-08）
 
 const COORDS = {
@@ -80,6 +86,33 @@ const COORDS = {
   },
 };
 
+// ホームを走る向き（度）。'indoor' は屋内
+export const HOME = {
+  keirin: {
+    aomori: 178, beppu: 157, fukui: 180, gifu: 270, hakodate: 170, ito: 250, iwakidaira: 67, keiokaku: 285,
+    komatsushima: 126, matsusaka: 222, matsuyama: 278, mukomachi: 90, nagoya: 292, odawara: 113, ogaki: 210,
+    sasebo: 251, shizuoka: 221, tachikawa: 242, tamano: 162, toride: 197, toyama: 122, toyohashi: 178,
+    utsunomiya: 289, yahiko: 167, yokkaichi: 180,
+    maebashi: 'indoor', kokura: 'indoor', chiba: 'indoor',
+  },
+  boat: {
+    '01': 160, '02': 90, '03': 10, '04': 0, '05': 270, '06': 180, '07': 235, '08': 270, '09': 270, '10': 150,
+    '11': 180, '12': 180, '13': 250, '14': 100, '15': 335, '16': 180, '17': 225, '18': 290, '19': 215, '20': 245,
+    '21': 90, '22': 90, '23': 200, '24': 50,
+  },
+};
+
+// 風（吹いてくる向き wd）とホームの向きの関係。head=ホーム向かい風（ボートは向かい風）、tail=ホーム追い風、cross=横風
+export function windRel(sport, code, wd, ws) {
+  const h = (HOME[sport] || {})[code];
+  if (h === 'indoor') return 'indoor';
+  if (!Number.isFinite(h) || !Number.isFinite(wd) || !Number.isFinite(ws) || ws < 0.5) return null;
+  const a = Math.abs((((wd - h) % 360) + 540) % 360 - 180);
+  if (a <= 45) return 'head';
+  if (a >= 135) return 'tail';
+  return 'cross';
+}
+
 const now = () => Math.floor(Date.now() / 1000);
 const jstDate = (ts = now()) => new Date((ts + 9 * 3600) * 1000).toISOString().slice(0, 10);
 const hmOf = (ts) => { const d = new Date((ts + 9 * 3600) * 1000); return String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0'); };
@@ -90,6 +123,8 @@ export const WEATHER_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS wp_article_lines ( article_id INTEGER NOT NULL REFERENCES wp_articles(id), seq INTEGER NOT NULL, text TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (article_id, seq) )`,
   `CREATE TABLE IF NOT EXISTS wp_weather_done ( page_id TEXT NOT NULL, race_date TEXT NOT NULL, race_no INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (page_id, race_date, race_no) )`,
   `CREATE TABLE IF NOT EXISTS wp_weather_cache ( key TEXT PRIMARY KEY, fetched_at INTEGER NOT NULL, json TEXT NOT NULL )`,
+  // レースごとの天気（数値）。リトルへ渡す用。rel: head / tail / cross / indoor / null
+  `CREATE TABLE IF NOT EXISTS wp_weather_races ( sport TEXT NOT NULL, venue_code TEXT NOT NULL, race_date TEXT NOT NULL, race_no INTEGER NOT NULL, race_at INTEGER NOT NULL, wmo INTEGER, sky TEXT, pop INTEGER, mm REAL, ws REAL, wd INTEGER, dir TEXT, rel TEXT, rel_text TEXT, page_id TEXT, at INTEGER NOT NULL, PRIMARY KEY (sport, venue_code, race_date, race_no) )`,
 ];
 
 // WMO の天気コード → 短い日本語
@@ -136,12 +171,25 @@ function pick(h, ts) {
   return { code: h.weather_code[i], pop: h.precipitation_probability[i], mm: h.precipitation[i], ws: h.wind_speed_10m[i], wd: h.wind_direction_10m[i] };
 }
 
-function lineOf(raceNo, ts, f) {
+const REL_KEIRIN = { head: 'ホーム向かい風', tail: 'バック向かい風', cross: '横風', indoor: '屋内' };
+const REL_BOAT = { head: '向かい風', tail: '追い風', cross: '横風' };
+
+function relText(sport, rel) {
+  if (!rel) return null;
+  return (sport === 'keirin' ? REL_KEIRIN : REL_BOAT)[rel] || null;
+}
+
+function lineOf(sport, raceNo, ts, f, rel) {
   let s = `${raceNo}R ${hmOf(ts)} ${weatherText(f.code)}`;
   if (Number.isFinite(f.pop)) s += ` 降水${Math.round(f.pop)}%`;
-  if (Number.isFinite(f.ws)) s += ` 風${f.ws.toFixed(1)}m`;
   const d = dirText(f.wd);
-  if (d) s += ` ${d}`;
+  const rt = relText(sport, rel);
+  if (Number.isFinite(f.ws)) {
+    const head = sport === 'boat' && rt ? rt : '風';
+    s += ` ${head}${f.ws.toFixed(1)}m`;
+    if (d) s += ` ${d}`;
+    if (sport === 'keirin' && rt) s += `（${rt}）`;
+  }
   if (Number.isFinite(f.mm) && f.mm > 0) s += ` 降水量${f.mm}mm`;
   return s;
 }
@@ -184,7 +232,11 @@ export async function weatherTick(env) {
       const f = pick(h, r.ts);
       if (!f) continue;
       seq += 1;
-      stmts.push(env.DB.prepare('INSERT INTO wp_article_lines (article_id, seq, text, created_at) VALUES (?, ?, ?, ?)').bind(art.id, seq, lineOf(r.race_no, r.ts, f), t));
+      const rel = windRel(page.sport, page.venue_code, f.wd, f.ws);
+      stmts.push(env.DB.prepare('INSERT INTO wp_article_lines (article_id, seq, text, created_at) VALUES (?, ?, ?, ?)').bind(art.id, seq, lineOf(page.sport, r.race_no, r.ts, f, rel), t));
+      stmts.push(env.DB.prepare('INSERT OR REPLACE INTO wp_weather_races (sport, venue_code, race_date, race_no, race_at, wmo, sky, pop, mm, ws, wd, dir, rel, rel_text, page_id, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .bind(page.sport, page.venue_code, today, r.race_no, r.ts, f.code ?? null, weatherText(f.code), Number.isFinite(f.pop) ? Math.round(f.pop) : null, Number.isFinite(f.mm) ? f.mm : null,
+          Number.isFinite(f.ws) ? f.ws : null, Number.isFinite(f.wd) ? Math.round(f.wd) : null, dirText(f.wd) || null, rel, relText(page.sport, rel), page.id, t));
       stmts.push(env.DB.prepare('INSERT OR IGNORE INTO wp_weather_done (page_id, race_date, race_no, at) VALUES (?, ?, ?, ?)').bind(page.id, today, r.race_no, t));
     }
     if (stmts.length) await env.DB.batch(stmts);
