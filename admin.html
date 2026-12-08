@@ -402,6 +402,11 @@ function boatView() {
     var b2 = document.createElement('button'); b2.className = 's'; b2.textContent = '失敗をすぐやり直す';
     b2.onclick = function () { api('boat', { method: 'POST', body: { retry: true } }).then(boatView); };
     c.appendChild(b1); c.appendChild(b2);
+    var cp = document.createElement('div'); cp.style.marginTop = '10px';
+    cp.innerHTML = '<div>選手コメントのページへの掲載（競輪・ボート、発走90分前に自動）：<b>' + (j.comment_post_off ? '止めている' : '載せている') + '</b></div>';
+    var b5 = document.createElement('button'); b5.className = 's'; b5.textContent = j.comment_post_off ? '載せるのを再開' : '載せるのを止める';
+    b5.onclick = function () { if (!confirm(b5.textContent + '？')) return; api('boat', { method: 'POST', body: { comment_post_off: !j.comment_post_off } }).then(boatView); };
+    cp.appendChild(b5); c.appendChild(cp);
     main.appendChild(c);
     var k = document.createElement('div'); k.className = 'card'; k.innerHTML = '<h2>競輪（WinTicket）</h2><div id="km2" class="muted">読み込み中</div>'; main.appendChild(k);
     var showK = function (r) {
