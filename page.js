@@ -1,4 +1,4 @@
-// ホワイトペーパー page.js 第3版（2026-12-08）  ※第3版：加筆の行（行ごとに加筆時刻）  ※第2版：アイコンの指定
+// ホワイトペーパー page.js 第4版（2026-12-08）  ※第4版：書体を Noto Sans Mono（英数字）＋Noto Sans JP（日本語）に（「Noto Sans Mono JP」は配布されておらず読み込めていなかった）。og:image  ※第3版：加筆の行（行ごとに加筆時刻）  ※第2版：アイコンの指定
 // 開催ページ（表のページ）の HTML を作る。白背景・文字だけ・等幅。
 //   ・黒塗りの中身は、解除されていない人には HTML に入れない（長さだけ合わせた伏せ字を置く）
 //   ・ページの変更は加筆だけ。記事ごとに、公開後に足したものは「H:MM（加筆済み）」を付ける
@@ -84,7 +84,7 @@ const hm = (ts) => {
 };
 
 export function renderPage(p) {
-  const { page, articles, secrets, unlocked, faxLeft, opsCode } = p;
+  const { page, articles, secrets, unlocked, faxLeft, opsCode, ogImage } = p;
   const lines = p.lines || new Map();
   const { rows, width } = layout(articles, page.days, lines);
   const art = (a) => {
@@ -104,11 +104,12 @@ export function renderPage(p) {
 <meta name="robots" content="noindex">
 <link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="manifest" href="/manifest.webmanifest">
 <title>${esc(faxLeft)}</title>
+${ogImage ? `<meta property="og:title" content="White Paper"><meta property="og:image" content="${esc(ogImage)}"><meta property="og:image:width" content="1280"><meta property="og:image:height" content="720"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${esc(ogImage)}">` : ''}
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Mono+JP:wght@300;400;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Mono:wght@300;400;600&family=Noto+Sans+JP:wght@300;400;600&display=swap" rel="stylesheet">
 <style>
 html,body{margin:0;padding:0;background:#fff}
-body{font-family:"Noto Sans Mono JP","Osaka-Mono",monospace;font-weight:300;color:#111;-webkit-text-size-adjust:100%}
+body{font-family:"Noto Sans Mono","Noto Sans JP","Osaka-Mono",monospace;font-weight:300;color:#111;-webkit-text-size-adjust:100%}
 .canvas{width:${width}px;padding:56px ${PAD_X}px 140px;box-sizing:border-box}
 .faxhead{display:flex;justify-content:space-between;align-items:baseline;font-size:15px;letter-spacing:.02em;margin-bottom:20px;white-space:nowrap}
 .faxhead .code{font-weight:400}

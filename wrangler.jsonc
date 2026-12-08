@@ -1,4 +1,4 @@
-// ホワイトペーパー（wpboatkeirin.tokyo） wrangler.jsonc 第2版（2026-12-08）
+// ホワイトペーパー（wpboatkeirin.tokyo） wrangler.jsonc 第3版（2026-12-08）
 // この設定ファイルが正（ダッシュボードで変えた設定より、こちらが優先される）。
 // 秘密の値（ADMIN_PASSCODE：管理ページの4桁パスコード）は、ここには書かず、Cloudflare のシークレットに登録する。
 {
@@ -11,7 +11,9 @@
   //   第2版（2026-12-08）：public/ を追加
   "assets": { "directory": "./public" },
   "rules": [
-    { "type": "Text", "globs": ["**/*.html"], "fallthrough": true }
+    { "type": "Text", "globs": ["**/*.html"], "fallthrough": true },
+    // 第3版：サムネイルの書体（fonts/）をバイト列として取り込む。resvg の .wasm は既定の扱い（CompiledWasm）
+    { "type": "Data", "globs": ["**/*.otf", "**/*.ttf"], "fallthrough": true }
   ],
 
   // データベース（Cloudflare D1）。2026-12-08 にボンバイエが作成した whitepaper-db

@@ -1,0 +1,8 @@
+{
+  "name": "whitepaper",
+  "private": true,
+  "description": "ホワイトペーパー（wpboatkeirin.tokyo）。Workers Builds が依存を入れる（サムネイルの PNG 化に resvg を使う）",
+  "dependencies": {
+    "@resvg/resvg-wasm": "2.6.2"
+  }
+}

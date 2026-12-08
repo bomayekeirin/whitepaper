@@ -1,4 +1,4 @@
-// ホワイトペーパー（wpboatkeirin.tokyo） worker.js 第12版（2026-12-08）  ※第12版：/api/collector/…（GitHub Actions で読んだボートの前日予想 PDF のコメントの受け取り。収集用トークン）  ※第11版：買い目の記録・結果照合・累積の集計（bets.js。/api/hook/bets、管理画面の買い目と成績）  ※第10版：ボートの選手コメント（boat-comments.js。各場サイトから）  ※第9版：リトルが取りに来る置き場（little.js。/api/little/…、リトル用トークン）。競輪の選手コメントの取得（keirin-fetch.js 第3版）  ※第8版：天気の加筆（weather.js）。記事に加筆の行（wp_article_lines）  ※第7版：競輪の取得（keirin-fetch.js）を定期実行に、管理画面の「取得」に競輪の状況  ※第6版：競輪の開催名から場名とグレードの重なりを除く（冠の無い開催は開催名なし）  ※第5版：対象開催の自動選定（select.js）。選んだ開催は下書きでページを作り、コードも発行  ※第4版：ホーム画面に追加したときのアイコン・ファビコン（public/ に置き、静的アセットとして配信）  ※第3版：ボートの公式ダウンロードの取得（boat-fetch.js）を定期実行に。管理画面に取得の状況  ※第2版：ホームに小さくロゴ（文字で再現）
+// ホワイトペーパー（wpboatkeirin.tokyo） worker.js 第13版（2026-12-08）  ※第13版：X 配信用サムネイル（thumb.js。/og/ページID/YYYYMMDD.png）、開催ページに og:image、robots.txt で X のカード取得だけ許可  ※第12版：/api/collector/…（GitHub Actions で読んだボートの前日予想 PDF のコメントの受け取り。収集用トークン）  ※第11版：買い目の記録・結果照合・累積の集計（bets.js。/api/hook/bets、管理画面の買い目と成績）  ※第10版：ボートの選手コメント（boat-comments.js。各場サイトから）  ※第9版：リトルが取りに来る置き場（little.js。/api/little/…、リトル用トークン）。競輪の選手コメントの取得（keirin-fetch.js 第3版）  ※第8版：天気の加筆（weather.js）。記事に加筆の行（wp_article_lines）  ※第7版：競輪の取得（keirin-fetch.js）を定期実行に、管理画面の「取得」に競輪の状況  ※第6版：競輪の開催名から場名とグレードの重なりを除く（冠の無い開催は開催名なし）  ※第5版：対象開催の自動選定（select.js）。選んだ開催は下書きでページを作り、コードも発行  ※第4版：ホーム画面に追加したときのアイコン・ファビコン（public/ に置き、静的アセットとして配信）  ※第3版：ボートの公式ダウンロードの取得（boat-fetch.js）を定期実行に。管理画面に取得の状況  ※第2版：ホームに小さくロゴ（文字で再現）
 // 構成：GitHub のリポジトリ直下に全ファイルを置き、main への push で自動デプロイ（Workers Builds）。
 //   アイコン類（public/ の中）だけは静的アセットとして配信し、それ以外のアドレスはすべてこのファイルが受け取る。
 //     /p/ページID           … 開催ページ（表のページ）。一般ユーザーが入れるのはここだけ
@@ -8,6 +8,7 @@
 //     /api/hook/materials   … lhh（Muse）からの素材の受け口（Bearer トークン）
 //     /api/hook/bets        … lhh（リトル）からの買い目の受け口（素材と同じトークン。bets.js）
 //     /api/little/…         … リトル（lhh）が取りに来る置き場（リトル用の Bearer トークン。little.js）
+//     /og/ページID/YYYYMMDD.png … X 配信用サムネイル（thumb.js）
 //     /                     … 白地の中央に小さくロゴだけ（ホームへは入れない）
 //     それ以外              … 何もない白いページ
 // 型の出どころ：土台は Rehab（フラット構成・フック受付）、コードの照合・回数制限・計測は BattleBank。
@@ -19,6 +20,7 @@ import { WEATHER_SCHEMA, weatherTick } from './weather.js';
 import { BOAT_COMMENT_SCHEMA, boatCommentTick, boatCommentStatus, pdfTargets, saveCollected } from './boat-comments.js';
 import { KEIRIN_SCHEMA, KEIRIN_TABLES, keirinTick, keirinStatus } from './keirin-fetch.js';
 import { littleMeetings, littleMeeting } from './little.js';
+import { thumbPng } from './thumb.js';
 import { BETS_SCHEMA, addBets, settleTick, listBets, betStats } from './bets.js';
 import { SELECT_SCHEMA, selectTick, selectStatus, previewCandidates, cleanKeirinName } from './select.js';
 
@@ -39,9 +41,9 @@ const blank = (status = 200) => html(BLANK, status);
 //   幅はフォントサイズの約0.47倍・高さ約0.88倍・下端をベースラインに揃える・文字との間隔約0.16倍。ブロックまで含めて中央配置）
 const HOME = '<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>White Paper</title><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="manifest" href="/manifest.webmanifest">'
   + '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
-  + '<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Mono+JP:wght@300&display=swap" rel="stylesheet">'
+  + '<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Mono:wght@300&display=swap" rel="stylesheet">'
   + '<style>html,body{margin:0;height:100%;background:#fff}body{display:flex;align-items:center;justify-content:center}'
-  + '.logo{font-family:"Noto Sans Mono JP",monospace;font-weight:300;font-size:18px;color:#000;white-space:nowrap;line-height:1}'
+  + '.logo{font-family:"Noto Sans Mono",monospace;font-weight:300;font-size:18px;color:#000;white-space:nowrap;line-height:1}'
   + '.logo i{display:inline-block;width:.47em;height:.88em;margin-left:.16em;background:#000;vertical-align:baseline}</style></head>'
   + '<body><div class="logo">White Paper<i></i></div></body></html>';
 
@@ -235,7 +237,11 @@ async function route(request, env, url, ctx) {
   // リトル（lhh）が取りに来る置き場
   if (path.startsWith('/api/little/') && method === 'GET') return littleRoute(request, env, url, path.slice('/api/little/'.length));
 
-  if (path === '/robots.txt') return new Response('User-agent: *\nDisallow: /\n', { headers: { 'Content-Type': 'text/plain' } });
+  // サムネイル
+  m = /^\/og\/([a-z0-9]{10})\/(\d{8})\.png$/.exec(path);
+  if (m && method === 'GET') return ogImage(request, env, m[1], m[2], ctx);
+  // 検索エンジンには載せない。X のカード（og:image）の取得だけ許可する（第13版）
+  if (path === '/robots.txt') return new Response('User-agent: Twitterbot\nAllow: /p/\nAllow: /og/\nDisallow: /\n\nUser-agent: *\nDisallow: /\n', { headers: { 'Content-Type': 'text/plain' } });
   // ホームを含め、それ以外は何もない白いページ
   if (path === '/') return html(HOME);
   return blank(404);
@@ -265,6 +271,21 @@ const SPORT_LABEL = { keirin: '競輪', boat: 'ボートレース' };
 // 場名＋競技：競輪は「豊橋競輪」、ボートは「ボートレース徳山」
 const venueFull = (p) => (p.sport === 'boat' ? 'ボートレース' + p.venue_name : p.venue_name + '競輪');
 const opsHyphen = (c) => String(c).match(/.{1,4}/g).join('-');
+
+// X 配信用サムネイル。開催の期間内の日付だけ。作った PNG は Cloudflare のキャッシュに1日置く
+async function ogImage(request, env, id, d8, ctx) {
+  const cache = caches.default;
+  const key = new Request(new URL(request.url).origin + `/og/${id}/${d8}.png`);
+  const hit = await cache.match(key);
+  if (hit) return hit;
+  const page = await loadPage(env, id);
+  const date = `${d8.slice(0, 4)}-${d8.slice(4, 6)}-${d8.slice(6, 8)}`;
+  if (!page || date < page.start_date || date > page.end_date) return blank(404);
+  const png = await thumbPng({ date, venueFull: venueFull(page), dayNo: dayOf(page, date), opsCode16: page.ops_code, startDate: page.start_date, endDate: page.end_date, meetingName: page.meeting_name });
+  const res = new Response(png, { headers: { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' } });
+  ctx.waitUntil(cache.put(key, res.clone()));
+  return res;
+}
 
 async function unlockedFor(request, env, page) {
   const c = readCookie(request, UNLOCK_COOKIE(page.id));
@@ -298,7 +319,8 @@ async function pageView(request, env, id, ctx) {
   const today = jstDate();
   const day = dayOf(page, today);
   const faxLeft = [today.replace(/-/g, ''), 'STU', venueFull(page), page.meeting_name, day ? day + '日目' : ''].filter(Boolean).join(' ');
-  const res = html(renderPage({ page, articles, secrets, lines, unlocked, faxLeft, opsCode: opsHyphen(page.ops_code) }));
+  const ogDay = jstDate() < page.start_date ? page.start_date : jstDate() > page.end_date ? page.end_date : jstDate();
+  const res = html(renderPage({ page, articles, secrets, lines, unlocked, faxLeft, opsCode: opsHyphen(page.ops_code), ogImage: `https://wpboatkeirin.tokyo/og/${page.id}/${ogDay.replace(/-/g, '')}.png` }));
   // 計測（管理者の閲覧は数えない）
   if (!admin) {
     let vid = readCookie(request, VID_COOKIE);
@@ -521,7 +543,7 @@ async function adminPage(env, url, id) {
   ]);
   const active = codes.results.find((c) => c.valid_from <= t && c.valid_until > t);
   const pageUrl = `${url.origin}/p/${id}`;
-  return json({ ok: true, page: { ...page, venue_full: venueFull(page), day: dayOf(page, today), ops_hyphen: opsHyphen(page.ops_code) }, url: pageUrl,
+  return json({ ok: true, page: { ...page, venue_full: venueFull(page), day: dayOf(page, today), ops_hyphen: opsHyphen(page.ops_code) }, url: pageUrl, og: `/og/${page.id}/${(today < page.start_date ? page.start_date : today > page.end_date ? page.end_date : today).replace(/-/g, '')}.png`,
     articles: articles.results, codes: codes.results, active_code: active || null,
     note: noteTexts(page, pageUrl, active ? active.code : '', today),
     stats: { views: views.results, tries: tries.results, unlocks: unlocks ? unlocks.n : 0 } });

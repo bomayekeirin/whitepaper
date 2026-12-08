@@ -200,6 +200,7 @@ function pageView(id) {
       '<div class="muted">' + p.start_date + '〜' + p.end_date + '（' + p.days + '日間）／' + (p.day ? p.day + '日目' : '開催前') + '／' + SLOT[p.slot] + (p.first_post ? '／1R ' + E(p.first_post) : '') + '／判別コード ' + E(p.ops_hyphen) + '</div>' +
       '<div style="margin-top:8px"><a href="' + E(j.url) + '" target="_blank">' + E(j.url) + '</a></div>';
     c1.appendChild(copyBtn(j.url));
+    if (j.og) c1.insertAdjacentHTML('beforeend', '<div style="margin-top:8px"><div class="muted">X 配信用サムネイル（長押しで保存）</div><a href="' + E(j.og) + '" target="_blank"><img src="' + E(j.og) + '" style="width:100%;max-width:480px;border:1px solid #ddd" alt=""></a></div>');
     ['draft', 'open', 'closed'].forEach(function (st) {
       if (st === p.status) return;
       var b = document.createElement('button'); b.className = 's'; b.textContent = st === 'open' ? '公開する' : st === 'closed' ? '終了にする' : '下書きに戻す';
