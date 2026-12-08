@@ -1,4 +1,4 @@
-// ホワイトペーパー hist.js 第1版（2026-12-08）
+// ホワイトペーパー hist.js 第2版（2026-12-08）  ※第2版：開催探しで 477 が続く場が先頭に居座り、毎回そこで止まって全体が進まなかった。失敗中の場は10分あけ、一時的な失敗も12回で飛ばす
 // 競輪の過去結果DB。AI は使わない。
 //   土台：ボンバイエから受け取った Brain の CSV（brain_races_2024-08_all.csv、25,477レース）を管理画面から取り込む（src='csv'）
 //   補足：CSV に無いレースを WinTicket から取る（src='wt'）。無い期間（2024-10〜2025-05、2026-06-16 以降）、ガールズ、8・9車立ての二分戦など
@@ -185,7 +185,7 @@ async function probe(env, cur, budget) {
   if (r.status === 477 || r.status === 0 || r.status >= 500) budget.blocked = (budget.blocked || 0) + 1;
   const tries = (cur.tries || 0) + 1;
   const transient = r.status === 477 || r.status === 0 || r.status >= 500;
-  if (!transient && tries >= 3) {
+  if ((!transient && tries >= 3) || (transient && tries >= 12)) {      // 一時的な失敗でも12回（約2時間）続いたら飛ばして記録（「飛ばした日を見直す」で戻せる）
     await env.DB.batch([
       env.DB.prepare('INSERT OR REPLACE INTO keirin_hist_skip (venue_id, date, status, err, at) VALUES (?,?,?,?,?)').bind(v, d, r.status, r.err || null, now()),
       env.DB.prepare('UPDATE keirin_hist_cursor SET next_date = ?, tries = 0, err = ?, checked_at = ? WHERE venue_id = ?').bind(addDays(d, 1), `${r.status} ${r.err || ''}`.slice(0, 160), now(), v),
@@ -248,22 +248,23 @@ export async function histTick(env, force) {
     const budget = { n: HIST_REQ };
     const today = jstDate(), yest = addDays(today, -1);
     // ①開催探し（日付の古い場から）。1回に PROBE_PER_TICK 件まで
-    const curs = (await env.DB.prepare('SELECT * FROM keirin_hist_cursor WHERE next_date <= ? ORDER BY next_date, venue_id LIMIT ?').bind(yest, PROBE_PER_TICK * 2).all()).results;
+    // 失敗中の場は10分あけてやり直す（同じ場の失敗で全体が止まらないように）
+    const curs = (await env.DB.prepare('SELECT * FROM keirin_hist_cursor WHERE next_date <= ? AND (tries = 0 OR checked_at IS NULL OR checked_at < ?) ORDER BY next_date, venue_id LIMIT ?').bind(yest, now() - 600, PROBE_PER_TICK * 2).all()).results;
     let probes = 0;
     for (const c of curs) {
-      if (budget.n <= 0 || probes >= PROBE_PER_TICK || (budget.blocked || 0) >= 2) break;      // 477 などが2回出たらこの回はやめる
+      if (budget.n <= 0 || probes >= PROBE_PER_TICK || (budget.blocked || 0) >= 3) break;      // 477 などが3回出たらこの回はやめる
       const before = budget.n;
       await probe(env, c, budget);
       if (budget.n < before) probes++;
     }
     // ②レース（終わった日。新しい日から。取り直しは6時間あける）
-    if (budget.n > 0 && (budget.blocked || 0) < 2) {
+    if (budget.n > 0 && (budget.blocked || 0) < 3) {
       const due = (await env.DB.prepare(
         `SELECT * FROM keirin_hist_index WHERE state IN ('todo', 'fill') AND race_date < ? AND (checked_at IS NULL OR checked_at < ?)
           ORDER BY state = 'fill', race_date DESC, venue_id, race_no LIMIT ?`
       ).bind(today, now() - RACE_GAP, budget.n).all()).results;
       for (const x of due) {
-        if (budget.n <= 0 || (budget.blocked || 0) >= 2) break;
+        if (budget.n <= 0 || (budget.blocked || 0) >= 3) break;
         await fetchRace(env, x, budget);
       }
     }
