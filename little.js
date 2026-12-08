@@ -19,7 +19,7 @@ function meetingOf(p) {
   return {
     page_id: p.id, sport: p.sport, venue_code: p.venue_code, venue_name: p.venue_name, meeting_name: p.meeting_name || null,
     grade: p.grade || null, slot: p.slot, start_date: p.start_date, end_date: p.end_date, days: p.days, first_post: p.first_post || null,
-    status: p.status, origin: p.origin || null,
+    status: p.status, origin: p.origin || null, free: p.free === 1,      // free：無料の開催（黒塗りも全員に見える。第27版）
   };
 }
 

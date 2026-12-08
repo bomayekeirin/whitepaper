@@ -34,7 +34,7 @@ h3{font-size:14px;margin:14px 0 6px;color:#444}
 .tag.open{background:#dff3e4}
 .sp{display:inline-block;font-size:12px;font-weight:700;padding:2px 7px;border-radius:4px;margin-right:6px;color:#fff}
 .sp.keirin{background:#c62828}.sp.boat{background:#1565c0}
-.tag.auto{background:#ece6ff}.tag.draft{background:#fff2cc}.tag.closed{background:#e5e5e5}
+.tag.auto{background:#ece6ff}.tag.free{background:#d7f0ff}.tag.draft{background:#fff2cc}.tag.closed{background:#e5e5e5}
 label{display:block;font-size:13px;color:#444;margin:8px 0 3px}
 input,select,textarea{width:100%;font-size:16px;padding:8px;border:1px solid #ccc;border-radius:6px;background:#fff;font-family:inherit}
 textarea{min-height:160px;line-height:1.6}
@@ -150,7 +150,7 @@ function home() {
       var h = document.createElement('div'); h.className = 'band'; h.textContent = SLOT[slot]; main.appendChild(h);
       list.forEach(function (p) {
         var d = document.createElement('div'); d.className = 'item';
-        d.innerHTML = '<div class="t"><span class="sp ' + p.sport + '">' + (p.sport === 'boat' ? 'ボート' : '競輪') + '</span><span class="tag ' + p.status + '">' + STATUS[p.status] + '</span>' + (p.origin === 'auto' ? '<span class="tag auto">自動</span>' : '') + E(p.venue_full) + ' ' + E(p.meeting_name) + (p.grade ? ' ' + E(p.grade) : '') + '</div>' +
+        d.innerHTML = '<div class="t"><span class="sp ' + p.sport + '">' + (p.sport === 'boat' ? 'ボート' : '競輪') + '</span><span class="tag ' + p.status + '">' + STATUS[p.status] + '</span>' + (p.free ? '<span class="tag free">無料</span>' : '') + (p.origin === 'auto' ? '<span class="tag auto">自動</span>' : '') + E(p.venue_full) + ' ' + E(p.meeting_name) + (p.grade ? ' ' + E(p.grade) : '') + '</div>' +
           '<div class="s"><span>' + (p.first_post ? '1R ' + E(p.first_post) : '1R —') + '</span><span>' + (p.day ? p.day + '日目' : '開催前') + '／' + p.start_date.slice(5).replace('-', '/') + '〜' + p.end_date.slice(5).replace('-', '/') + '</span>' +
           '<span>1R まで <span class="cd" data-id="' + p.id + '"></span></span><span>note ' + (p.code_ready ? 'コード済' : '未') + '</span><span>解除 ' + p.unlocks + '</span><span>今日の閲覧 ' + p.views_today + '</span><span>記事 ' + p.articles + '</span></div>';
         d.onclick = function () { pageView(p.id); };
@@ -241,6 +241,12 @@ function pageView(id) {
       b.onclick = function () { if (st !== 'open' && !confirm(b.textContent + '？')) return; api('pages/' + id + '/status', { method: 'POST', body: { status: st } }).then(function () { pageView(id); }); };
       c1.appendChild(b);
     });
+    // 無料（黒塗りも全員に見せる。コードの入力欄も出さない）
+    var fr = document.createElement('div'); fr.style.marginTop = '10px';
+    fr.innerHTML = '<div>料金：<b>' + (p.free ? '無料（黒塗りも全員に見せる）' : '有料（黒塗りはコードで解除）') + '</b></div>';
+    var fb = document.createElement('button'); fb.className = 's'; fb.textContent = p.free ? '有料に戻す' : '無料にする';
+    fb.onclick = function () { if (!confirm(fb.textContent + '？')) return; api('pages/' + id + '/free', { method: 'POST', body: { free: !p.free } }).then(function () { pageView(id); }); };
+    fr.appendChild(fb); c1.appendChild(fr);
     main.appendChild(c1);
 
     // note 発行
