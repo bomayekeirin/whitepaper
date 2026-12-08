@@ -1,4 +1,4 @@
-// ホワイトペーパー（wpboatkeirin.tokyo） wrangler.jsonc 第3版（2026-12-08）
+// ホワイトペーパー（wpboatkeirin.tokyo） wrangler.jsonc 第4版（2026-12-09）
 // この設定ファイルが正（ダッシュボードで変えた設定より、こちらが優先される）。
 // 秘密の値（ADMIN_PASSCODE：管理ページの4桁パスコード）は、ここには書かず、Cloudflare のシークレットに登録する。
 {
@@ -38,6 +38,9 @@
 
   // 取得元（WinTicket・ボート公式）へは東京の近くから取りに行く（BattleBank と同じ設定）
   "placement": { "region": "aws:ap-northeast-1" },
+
+  // 第4版：自分自身へのサービス連携。定期実行には配置の指定が効かないため、WinTicket を使う処理は SELF の fetch（＝東京）で動かす（worker.js 第23版）
+  "services": [{ "binding": "SELF", "service": "whitepaper" }],
 
   "observability": { "enabled": true }
 }

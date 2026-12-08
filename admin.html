@@ -443,7 +443,7 @@ function histCard(main) {
   var SRC = { csv: 'CSV（Brain）', wt: 'WinTicket' }, ST = { todo: '取る', fill: '2車複・ワイドを足す', done: '済', gone: '結果なし' };
   var show = function (r) {
     var cur = r.cursor || {}, cups = r.cups || {};
-    $('#hm').outerHTML = '<div id="hm">' + (r.off ? '<div class="err">止めている</div>' : '') +
+    $('#hm').outerHTML = '<div id="hm">' + (r.off ? '<div class="err">止めている</div>' : '') + '<div class="muted">WinTicket の取得の拠点：' + E(r.wt_colo || '—') + '（' + E(r.wt_via || '—') + '）</div>' +
       '<h3>DB</h3><table><tr><th>出どころ</th><th>状態</th><th>レース</th><th>期間</th><th>2車複あり</th></tr>' + (r.by_src.map(function (x) { return '<tr><td>' + (SRC[x.src] || x.src) + '</td><td>' + E(x.status || '') + '</td><td>' + x.n + '</td><td>' + x.min_d + '〜' + x.max_d + '</td><td>' + (x.quin || 0) + '</td></tr>'; }).join('') || '<tr><td colspan="5" class="muted">なし</td></tr>') + '</table>' +
       '<h3>開催探し</h3><div class="muted">場ごとに ' + (cur.min_d || '—') + '〜' + (cur.max_d || '—') + ' まで見た（' + (cur.venues || 0) + '場、失敗中 ' + (cur.failing || 0) + '）。見つけた開催 ' + (cups.n || 0) + '（' + (cups.min_d || '—') + '〜' + (cups.max_d || '—') + '）</div>' +
       '<h3>レースの取得</h3><div class="muted">' + (r.by_state.map(function (x) { return (ST[x.state] || x.state) + ' ' + x.n; }).join('／') || 'まだなし') + '</div>' +

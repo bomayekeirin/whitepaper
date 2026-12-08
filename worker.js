@@ -1,4 +1,4 @@
-// ホワイトペーパー（wpboatkeirin.tokyo） worker.js 第22版（2026-12-08）  ※第22版：ボートの締切前オッズ（boat-odds.js）  ※第21版：競輪の過去結果DB（hist.js。Brain の CSV の取り込み、不足分の WinTicket 取得、/api/little/history）  ※第20版：トークンの照合の前に、見えない文字（ゼロ幅・改行・空白）と前後の引用符を取り除く（コピー時に2文字混ざって照合できなかったため）  ※第19版：/api/hook/ping の token_invalid に、受け取った値の頭4文字と長さだけを添える（値そのものは出さない。連携の不具合の切り分け用）  ※第18版：/api/hook/… に GET（トークンの確認だけ。連携先の登録時の確認用）  ※第17版：選手コメントをページにそのまま載せる（comment-post.js。停止は comment_post_off）  ※第16版：リトルからの記事の加筆 POST /api/hook/articles（素材と同じトークン。event_id で二重を防ぐ）  ※第15版：ボートの直前情報と前検タイム（boat-before.js）  ※第14版：自動公開の切り替え（設定 auto_publish。オンなら自動選定で作ったページをすぐ公開）  ※第13版：X 配信用サムネイル（thumb.js。/og/ページID/YYYYMMDD.png）、開催ページに og:image、robots.txt で X のカード取得だけ許可  ※第12版：/api/collector/…（GitHub Actions で読んだボートの前日予想 PDF のコメントの受け取り。収集用トークン）  ※第11版：買い目の記録・結果照合・累積の集計（bets.js。/api/hook/bets、管理画面の買い目と成績）  ※第10版：ボートの選手コメント（boat-comments.js。各場サイトから）  ※第9版：リトルが取りに来る置き場（little.js。/api/little/…、リトル用トークン）。競輪の選手コメントの取得（keirin-fetch.js 第3版）  ※第8版：天気の加筆（weather.js）。記事に加筆の行（wp_article_lines）  ※第7版：競輪の取得（keirin-fetch.js）を定期実行に、管理画面の「取得」に競輪の状況  ※第6版：競輪の開催名から場名とグレードの重なりを除く（冠の無い開催は開催名なし）  ※第5版：対象開催の自動選定（select.js）。選んだ開催は下書きでページを作り、コードも発行  ※第4版：ホーム画面に追加したときのアイコン・ファビコン（public/ に置き、静的アセットとして配信）  ※第3版：ボートの公式ダウンロードの取得（boat-fetch.js）を定期実行に。管理画面に取得の状況  ※第2版：ホームに小さくロゴ（文字で再現）
+// ホワイトペーパー（wpboatkeirin.tokyo） worker.js 第23版（2026-12-09）  ※第23版：WinTicket を使う定期処理（自動選定・競輪の取得・過去結果DB）を、自分自身へのサービス連携の fetch で動かす（定期実行は配置の指定〈東京〉が効かず、国外の拠点で動くと 477 になるため）  ※第22版：ボートの締切前オッズ（boat-odds.js）  ※第21版：競輪の過去結果DB（hist.js。Brain の CSV の取り込み、不足分の WinTicket 取得、/api/little/history）  ※第20版：トークンの照合の前に、見えない文字（ゼロ幅・改行・空白）と前後の引用符を取り除く（コピー時に2文字混ざって照合できなかったため）  ※第19版：/api/hook/ping の token_invalid に、受け取った値の頭4文字と長さだけを添える（値そのものは出さない。連携の不具合の切り分け用）  ※第18版：/api/hook/… に GET（トークンの確認だけ。連携先の登録時の確認用）  ※第17版：選手コメントをページにそのまま載せる（comment-post.js。停止は comment_post_off）  ※第16版：リトルからの記事の加筆 POST /api/hook/articles（素材と同じトークン。event_id で二重を防ぐ）  ※第15版：ボートの直前情報と前検タイム（boat-before.js）  ※第14版：自動公開の切り替え（設定 auto_publish。オンなら自動選定で作ったページをすぐ公開）  ※第13版：X 配信用サムネイル（thumb.js。/og/ページID/YYYYMMDD.png）、開催ページに og:image、robots.txt で X のカード取得だけ許可  ※第12版：/api/collector/…（GitHub Actions で読んだボートの前日予想 PDF のコメントの受け取り。収集用トークン）  ※第11版：買い目の記録・結果照合・累積の集計（bets.js。/api/hook/bets、管理画面の買い目と成績）  ※第10版：ボートの選手コメント（boat-comments.js。各場サイトから）  ※第9版：リトルが取りに来る置き場（little.js。/api/little/…、リトル用トークン）。競輪の選手コメントの取得（keirin-fetch.js 第3版）  ※第8版：天気の加筆（weather.js）。記事に加筆の行（wp_article_lines）  ※第7版：競輪の取得（keirin-fetch.js）を定期実行に、管理画面の「取得」に競輪の状況  ※第6版：競輪の開催名から場名とグレードの重なりを除く（冠の無い開催は開催名なし）  ※第5版：対象開催の自動選定（select.js）。選んだ開催は下書きでページを作り、コードも発行  ※第4版：ホーム画面に追加したときのアイコン・ファビコン（public/ に置き、静的アセットとして配信）  ※第3版：ボートの公式ダウンロードの取得（boat-fetch.js）を定期実行に。管理画面に取得の状況  ※第2版：ホームに小さくロゴ（文字で再現）
 // 構成：GitHub のリポジトリ直下に全ファイルを置き、main への push で自動デプロイ（Workers Builds）。
 //   アイコン類（public/ の中）だけは静的アセットとして配信し、それ以外のアドレスはすべてこのファイルが受け取る。
 //     /p/ページID           … 開催ページ（表のページ）。一般ユーザーが入れるのはここだけ
@@ -183,6 +183,7 @@ export default {
     const url = new URL(request.url);
     try {
       await ensureSchema(env);
+      if (url.pathname === '/__internal/wt-tick' && request.method === 'POST') return internalWtTick(request, env);
       return await route(request, env, url, ctx);
     } catch (e) {
       console.error('wp error:', e && e.stack ? e.stack : e);
@@ -194,8 +195,7 @@ export default {
       await ensureSchema(env);
       await pruneMetrics(env);
       await boatTick(env);      // 第3版：ボートの公式ダウンロードの取得
-      await selectTick(env, (pick) => autoCreatePage(env, pick));      // 第5版：対象開催の自動選定
-      await keirinTick(env);      // 第7版：競輪の開催・出走表・並び予想・結果の取得
+      await wtTicks(env);      // 第23版：自動選定・競輪の取得・過去結果DB（WinTicket を使うもの。東京で動かす）
       await weatherTick(env);      // 第8版：天気の加筆（発走30分前に1行）
     } catch (e) {
       console.error('scheduled error:', e && e.stack ? e.stack : e);
@@ -221,17 +221,63 @@ export default {
       console.error('boat odds error:', e && e.stack ? e.stack : e);
     }
     try {
-      await histTick(env);      // 第21版：競輪の過去結果DB（不足分の取得）
-    } catch (e) {
-      console.error('hist error:', e && e.stack ? e.stack : e);
-    }
-    try {
       await boatCommentTick(env);      // 第10版：ボートの選手コメント（ほかの取得を止めないよう別に囲む）
     } catch (e) {
       console.error('boat comment error:', e && e.stack ? e.stack : e);
     }
   },
 };
+
+// ---------------------------------------------------------------------
+// 第23版：WinTicket を使う定期処理を東京で動かす
+//   定期実行（scheduled）には配置の指定（placement）が効かず、空いている国外の拠点で動くことがある（Cloudflare の文書：配置は fetch の処理だけに効く）。
+//   WinTicket は国外からの接続を 477 で断るため、自分自身へのサービス連携（SELF）で fetch を起こし、その中で動かす。
+//   合言葉（wp_settings の internal_key）は初回に作る。SELF が使えないときは今までどおりその場で動かす
+// ---------------------------------------------------------------------
+async function runWtTicks(env) {
+  const out = {};
+  for (const [name, fn] of [['select', () => selectTick(env, (pick) => autoCreatePage(env, pick))], ['keirin', () => keirinTick(env)], ['hist', () => histTick(env)]]) {
+    try { await fn(); out[name] = 'ok'; } catch (e) { out[name] = 'error'; console.error(name + ' error:', e && e.stack ? e.stack : e); }
+  }
+  // 出口の拠点を10分に1回記録（管理画面で確かめる）
+  const last = await getSetting(env, 'wt_colo_at');
+  if (!last || Number(last) < Math.floor(Date.now() / 1000) - 600) {
+    try {
+      const t = await (await fetch('https://www.cloudflare.com/cdn-cgi/trace', { signal: AbortSignal.timeout(5000) })).text();
+      const colo = (/^colo=(\w+)/m.exec(t) || [])[1] || '?', loc = (/^loc=(\w+)/m.exec(t) || [])[1] || '?';
+      await setSetting(env, 'wt_colo', `${colo} ${loc}`);
+    } catch (e) { /* 記録できなくても続ける */ }
+    await setSetting(env, 'wt_colo_at', String(Math.floor(Date.now() / 1000)));
+  }
+  return out;
+}
+async function wtTicks(env) {
+  let key = await getSetting(env, 'internal_key');
+  if (!key) { key = rid(40); await setSetting(env, 'internal_key', key); }
+  if (env.SELF && typeof env.SELF.fetch === 'function') {
+    try {
+      const res = await env.SELF.fetch('https://self.internal/__internal/wt-tick', { method: 'POST', headers: { 'X-WP-Internal': key } });
+      if (res.ok) { await res.text(); await setSetting(env, 'wt_via', 'self'); return; }
+      await setSetting(env, 'wt_via', 'self_failed_' + res.status);
+    } catch (e) {
+      await setSetting(env, 'wt_via', 'self_error');
+      console.error('self fetch error:', e && e.stack ? e.stack : e);
+    }
+  } else await setSetting(env, 'wt_via', 'local');
+  await runWtTicks(env);
+}
+async function internalWtTick(request, env) {
+  const key = await getSetting(env, 'internal_key');
+  const got = request.headers.get('X-WP-Internal') || '';
+  if (!key || got.length !== key.length || !timingSafeEqualStr(got, key)) return blank(404);
+  const out = await runWtTicks(env);
+  return json({ ok: true, ...out });
+}
+function timingSafeEqualStr(a, b) {
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
 
 async function route(request, env, url, ctx) {
   const path = url.pathname;
@@ -454,7 +500,7 @@ async function adminRoute(request, env, url, p, method) {
     if (b && b.run === true) await keirinTick(env, true);
     return json({ ok: true, ...(await keirinStatus(env)) });
   }
-  if (method === 'GET' && p === 'hist') return json({ ok: true, ...(await histStatus(env)) });
+  if (method === 'GET' && p === 'hist') return json({ ok: true, ...(await histStatus(env)), wt_via: await getSetting(env, 'wt_via'), wt_colo: await getSetting(env, 'wt_colo') });
   if (method === 'POST' && p === 'hist') {
     const b = await readBody(request);
     if (b && typeof b.off === 'boolean') { await setSetting(env, 'hist_off', b.off ? '1' : '0'); await adminLog(env, 'hist_setting', null, b); }
