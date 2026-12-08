@@ -1,0 +1,176 @@
+// ホワイトペーパー boat-comments.js 第1版（2026-12-08）
+// ボートの選手コメント。公式（boatrace.jp）に無いため、各場の公式サイトなどから場ごとに読む（2026-12-08 ボンバイエ「やれるだけやって」）。
+//   発言は手を加えずに保存する（要約はリトル）。対象は開催ページのある節だけ。AI は使わない。
+//   読み方（場ごと。2026-12-08 実測）：
+//     cms    … 各場サイトの出走表（/sp/ajax/ajax_yosou.php?targetday=&race=&req=syussou&run=0、XHR）。「モーター・ボート・選手コメント」の欄に
+//               前日・当日のコメント（racer_comment）。同じ作りのサイト：多摩川・浜名湖・とこなめ・津・三国・尼崎・徳山・下関・若松・芦屋。
+//               12/8 時点でコメントが入っていたのは尼崎だけ（ほかの場は欄が無いか空。入れば取れる）
+//     mikuni … 三国の専属記者のページ（mikuniks-web.jp/races/R）。その日の各レースの選手コメント（その日の分だけ見られる）
+//     omura  … 大村の「全選手コメント・モーター評価一覧」（omurakyotei.jp/yosou/comment.php）。節の全選手。前日のコメントと、赤字のレース後のコメント、モーターの点数（1〜7）
+//   取り違え防止：その日の番組（B）に載っている選手のコメントだけ保存する
+//   kind：zenjitsu（前日）／toujitsu（当日）／comment（区分なし）／after（レース後）
+
+const now = () => Math.floor(Date.now() / 1000);
+const jstDate = (ts = now()) => new Date((ts + 9 * 3600) * 1000).toISOString().slice(0, 10);
+const addDays = (ymd, n) => jstDate(Math.floor(Date.parse(ymd + 'T12:00:00+09:00') / 1000) + n * 86400);
+const ymd8 = (d) => d.replace(/-/g, '');
+const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148';
+const GAP = 1800;          // 同じ場・日の見直しは30分ごと
+const PER_TICK = 6;        // 1分に取りに行く数
+
+const CMS = {
+  '05': 'https://www.boatrace-tamagawa.com', '06': 'https://www.boatrace-hamanako.jp', '08': 'https://www.boatrace-tokoname.jp',
+  '09': 'https://www.boatrace-tsu.com', '10': 'https://www.boatrace-mikuni.jp', '13': 'https://www.boatrace-amagasaki.jp',
+  '18': 'https://www.boatrace-tokuyama.jp', '19': 'https://www.boatrace-shimonoseki.jp', '20': 'https://www.wmb.jp', '21': 'https://www.boatrace-ashiya.com',
+};
+// 場ごとの読み方（複数あれば全部試す）
+export const BOAT_COMMENT_SOURCES = {
+  '05': ['cms'], '06': ['cms'], '08': ['cms'], '09': ['cms'], '10': ['cms', 'mikuni'], '13': ['cms'],
+  '18': ['cms'], '19': ['cms'], '20': ['cms'], '21': ['cms'], '24': ['omura'],
+};
+
+export const BOAT_COMMENT_SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS boat_comments ( race_date TEXT NOT NULL, jcd TEXT NOT NULL, reg_no INTEGER NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL, src TEXT NOT NULL, extra TEXT, fetched_at INTEGER NOT NULL, PRIMARY KEY (race_date, jcd, reg_no, kind, src) )`,
+  `CREATE TABLE IF NOT EXISTS boat_comment_state ( race_date TEXT NOT NULL, jcd TEXT NOT NULL, src TEXT NOT NULL, race_no INTEGER NOT NULL DEFAULT 0, checked_at INTEGER NOT NULL, got INTEGER NOT NULL DEFAULT 0, status TEXT, PRIMARY KEY (race_date, jcd, src, race_no) )`,
+];
+
+const strip = (h) => String(h || '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/[ \t]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim();
+
+async function getHtml(url, xhr) {
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(15000), headers: { 'User-Agent': UA, 'Accept-Language': 'ja', ...(xhr ? { 'X-Requested-With': 'XMLHttpRequest' } : {}) } });
+    const text = await res.text();
+    return { status: res.status, text: res.ok ? text : '' };
+  } catch (e) { return { status: 0, text: '', err: String(e && e.message ? e.message : e).slice(0, 100) }; }
+}
+
+// ---- 読み取り（作業環境で実物を確かめた形。export はテスト用）
+export function parseCms(html) {
+  const out = [];
+  const marks = [...html.matchAll(/class='com-toban'>[\s\S]*?<\/span>\s*(\d{4})/g)];
+  for (let i = 0; i < marks.length; i++) {
+    const seg = html.slice(marks[i].index, i + 1 < marks.length ? marks[i + 1].index : html.length);
+    const head = seg.split('comment_history_area')[0];
+    const re = /comment_tag_(zenjitsu|toujitsu)'[\s\S]*?<span class='racer_comment'>([\s\S]*?)<\/span>/g;
+    let m;
+    while ((m = re.exec(head))) {
+      const text = strip(m[2]);
+      if (text && !out.some((o) => o.reg_no === Number(marks[i][1]) && o.kind === m[1])) out.push({ reg_no: Number(marks[i][1]), kind: m[1], text });
+    }
+  }
+  return out;
+}
+export function parseMikuni(html) {
+  const nos = [...html.matchAll(/<td class="racer-no[^"]*"[^>]*>([\s\S]*?)<\/td>/g)].map((m) => strip(m[1]));
+  const memos = [...html.matchAll(/<td class="racer-memo[^"]*"[^>]*>([\s\S]*?)<\/td>/g)].map((m) => strip(m[1]));
+  const out = [], seen = new Set();
+  for (let i = 0; i < Math.min(nos.length, memos.length); i++) {
+    const no = Number(nos[i]);
+    if (!/^\d{4}$/.test(nos[i]) || seen.has(no) || !memos[i]) continue;
+    seen.add(no);
+    out.push({ reg_no: no, kind: 'comment', text: memos[i] });
+  }
+  return out;
+}
+export function parseOmura(html) {
+  const out = [];
+  const t = html.indexOf('id="tblcomment"');
+  if (t < 0) return { day: null, items: out };
+  const body = html.slice(t);
+  let day = null;
+  for (const row of body.split(/<tr>/).slice(2)) {
+    const tb = /profile\?toban=(\d{4})/.exec(row);
+    if (!tb) continue;
+    const tds = [...row.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((m) => m[1]);
+    if (tds.length < 3) continue;
+    const dm = /day=(\d{8})/.exec(row);
+    if (dm && !day) day = dm[1];
+    const cell = tds[1];
+    const red = /<font color="red">([\s\S]*?)<\/font>/i.exec(cell);
+    const main = strip(red ? cell.replace(red[0], '') : cell);
+    const pt = /class="motorpoint">\s*(\d)点/.exec(tds[2]);
+    const motor = /(\d+)号機/.exec(tds[2]);
+    const extra = { motor_point: pt ? Number(pt[1]) : null, motor_no: motor ? Number(motor[1]) : null };
+    if (main) out.push({ reg_no: Number(tb[1]), kind: 'comment', text: main, extra });
+    if (red) { const a = strip(red[1]); if (a) out.push({ reg_no: Number(tb[1]), kind: 'after', text: a, extra }); }
+  }
+  return { day: day ? `${day.slice(0, 4)}-${day.slice(4, 6)}-${day.slice(6, 8)}` : null, items: out };
+}
+
+// ---- 定期実行
+async function save(env, date, jcd, src, items, raceNo, status) {
+  const t = now();
+  // その日の番組（B）に載っている選手だけ残す（別の節のページを読んだときの取り違えを防ぐ）。番組がまだ無いときはそのまま
+  const regs = new Set((await env.DB.prepare('SELECT DISTINCT reg_no FROM boat_entries WHERE race_date = ? AND jcd = ?').bind(date, jcd).all()).results.map((x) => x.reg_no));
+  if (regs.size) {
+    const before = items.length;
+    items = items.filter((it) => regs.has(it.reg_no));
+    if (before && !items.length) status = (status || '') + ' not_entrants';
+  }
+  const stmts = items.map((it) => env.DB.prepare('INSERT OR REPLACE INTO boat_comments (race_date, jcd, reg_no, kind, text, src, extra, fetched_at) VALUES (?,?,?,?,?,?,?,?)')
+    .bind(date, jcd, it.reg_no, it.kind, it.text.slice(0, 2000), src, it.extra ? JSON.stringify(it.extra) : null, t));
+  stmts.push(env.DB.prepare('INSERT OR REPLACE INTO boat_comment_state (race_date, jcd, src, race_no, checked_at, got, status) VALUES (?,?,?,?,?,?,?)')
+    .bind(date, jcd, src, raceNo, t, items.length, status));
+  await env.DB.batch(stmts);
+}
+
+export async function boatCommentTick(env) {
+  const off = await env.DB.prepare("SELECT value FROM wp_settings WHERE name = 'boat_comment_off'").first();
+  if (off && off.value === '1') return;
+  const t = now(), today = jstDate(t);
+  const hour = new Date((t + 9 * 3600) * 1000).getUTCHours();
+  const dates = hour >= 15 ? [today, addDays(today, 1)] : [today];
+  const pages = (await env.DB.prepare(
+    `SELECT DISTINCT venue_code AS jcd, start_date, end_date FROM wp_pages WHERE sport = 'boat' AND status != 'closed' AND venue_code IS NOT NULL AND end_date >= ? AND start_date <= ?`
+  ).bind(today, dates[dates.length - 1]).all()).results;
+  let budget = PER_TICK;
+  for (const p of pages) {
+    const srcs = BOAT_COMMENT_SOURCES[p.jcd] || [];
+    for (const date of dates) {
+      if (date < p.start_date || date > p.end_date) continue;
+      // 番組（その日のレース数）。無ければ12
+      const rn = await env.DB.prepare('SELECT COUNT(*) AS n FROM boat_races WHERE race_date = ? AND jcd = ?').bind(date, p.jcd).first();
+      const races = Math.max(1, Math.min(12, (rn && rn.n) || 12));
+      for (const src of srcs) {
+        if (budget <= 0) return;
+        if (src === 'mikuni' && date !== today) continue;      // 三国の記者ページは当日の分だけ
+        if (src === 'omura') {
+          if (date !== today && hour < 15) continue;
+          const st = await env.DB.prepare('SELECT checked_at FROM boat_comment_state WHERE race_date = ? AND jcd = ? AND src = ? AND race_no = 0').bind(date, p.jcd, src).first();
+          if (st && st.checked_at > t - GAP) continue;
+          budget--;
+          const r = await getHtml('https://omurakyotei.jp/yosou/comment.php', false);
+          const o = parseOmura(r.text);
+          // ページの日付（過去コメントのリンクの day）が、この日か前日（前日のコメントを翌日分として載せている）のときだけ使う
+          const okDay = o.day && (o.day === date || o.day === addDays(date, -1));
+          await save(env, date, p.jcd, src, okDay ? o.items : [], 0, `http_${r.status} day=${o.day || '-'}`);
+          continue;
+        }
+        // レースごとのページ（cms・mikuni）：前に見た時刻の古いレースから
+        const seen = new Map((await env.DB.prepare('SELECT race_no, checked_at FROM boat_comment_state WHERE race_date = ? AND jcd = ? AND src = ?').bind(date, p.jcd, src).all()).results.map((x) => [x.race_no, x.checked_at]));
+        const due = [];
+        for (let n = 1; n <= races; n++) if (!seen.has(n) || seen.get(n) < t - GAP) due.push(n);
+        due.sort((a, b) => (seen.get(a) || 0) - (seen.get(b) || 0));
+        for (const n of due) {
+          if (budget <= 0) return;
+          budget--;
+          if (src === 'cms') {
+            const r = await getHtml(`${CMS[p.jcd]}/sp/ajax/ajax_yosou.php?targetday=${ymd8(date)}&race=${n}&req=syussou&run=0`, true);
+            await save(env, date, p.jcd, src, parseCms(r.text), n, 'http_' + r.status);
+          } else if (src === 'mikuni') {
+            const r = await getHtml(`http://www.mikuniks-web.jp/races/${n}`, false);
+            await save(env, date, p.jcd, src, parseMikuni(r.text), n, 'http_' + r.status);
+          }
+        }
+      }
+    }
+  }
+}
+
+export async function boatCommentStatus(env) {
+  const today = jstDate();
+  return (await env.DB.prepare(
+    `SELECT s.race_date, s.jcd, s.src, COUNT(*) AS pages, SUM(s.got) AS got, MAX(s.checked_at) AS last, GROUP_CONCAT(DISTINCT s.status) AS status
+       FROM boat_comment_state s WHERE s.race_date >= ? GROUP BY s.race_date, s.jcd, s.src ORDER BY s.race_date, s.jcd`
+  ).bind(addDays(today, -2)).all()).results;
+}

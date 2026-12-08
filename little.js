@@ -57,11 +57,12 @@ async function readiness(env, p, date) {
   const r = await env.DB.prepare(
     `SELECT COUNT(*) AS races, SUM(CASE WHEN EXISTS (SELECT 1 FROM boat_entries e WHERE e.race_date = r.race_date AND e.jcd = r.jcd AND e.race_no = r.race_no) THEN 1 ELSE 0 END) AS cards,
        SUM(CASE WHEN r.status IN ('done','cancelled') THEN 1 ELSE 0 END) AS results,
-       SUM(CASE WHEN w.race_no IS NOT NULL THEN 1 ELSE 0 END) AS weather
+       SUM(CASE WHEN w.race_no IS NOT NULL THEN 1 ELSE 0 END) AS weather,
+       SUM(CASE WHEN EXISTS (SELECT 1 FROM boat_entries e JOIN boat_comments c ON c.race_date = e.race_date AND c.jcd = e.jcd AND c.reg_no = e.reg_no WHERE e.race_date = r.race_date AND e.jcd = r.jcd AND e.race_no = r.race_no) THEN 1 ELSE 0 END) AS comments_any
      FROM boat_races r LEFT JOIN wp_weather_races w ON w.sport = 'boat' AND w.venue_code = r.jcd AND w.race_date = r.race_date AND w.race_no = r.race_no
      WHERE r.race_date = ? AND r.jcd = ?`
   ).bind(date, p.venue_code).first();
-  return { races: r.races || 0, cards: r.cards || 0, comments_complete: null, comments_any: null, weather: r.weather || 0, results: r.results || 0 };
+  return { races: r.races || 0, cards: r.cards || 0, comments_complete: null, comments_any: r.comments_any || 0, weather: r.weather || 0, results: r.results || 0 };
 }
 
 // ---------------------------------------------------------------------
@@ -94,7 +95,7 @@ const NOTES = {
   boat: {
     times: 'deadline は締切予定（日本時間）',
     entries: '番組表（公式 B ファイル）の値。勝率・2連率・モーター・ボート',
-    comments: 'ボートの選手コメントは未取得（取得元を調査中）',
+    comments: '各場の公式サイトなどから取った選手コメント（場ごとに出どころが違う。src：cms＝場サイトの出走表、mikuni＝三国の専属記者、omura＝大村の全選手コメント）。kind：zenjitsu＝前日、toujitsu＝当日、comment＝区分なし、after＝レース後。取れない場は空',
     weather: 'forecast＝Open-Meteo の予報（rel：head＝向かい風、tail＝追い風、cross＝横風。基準はホームを1マークへ向かう向き）。official＝公式の競走成績に載った値（レース後）',
     result: 'results は艇ごとの着・進入・ST・展示タイム、payouts は公式の払戻',
   },
@@ -146,11 +147,12 @@ async function keirinRaces(env, page, date) {
 async function boatRaces(env, page, date) {
   const j = page.venue_code;
   const q = (sql) => env.DB.prepare(sql).bind(date, j).all().then((x) => x.results);
-  const [races, entries, results, payouts] = await Promise.all([
+  const [races, entries, results, payouts, comments] = await Promise.all([
     q('SELECT * FROM boat_races WHERE race_date = ? AND jcd = ? ORDER BY race_no'),
     q('SELECT * FROM boat_entries WHERE race_date = ? AND jcd = ? ORDER BY race_no, lane'),
     q('SELECT * FROM boat_results WHERE race_date = ? AND jcd = ? ORDER BY race_no, lane'),
     q('SELECT * FROM boat_payouts WHERE race_date = ? AND jcd = ? ORDER BY race_no, bet_type, popularity'),
+    q('SELECT * FROM boat_comments WHERE race_date = ? AND jcd = ? ORDER BY reg_no, kind'),
   ]);
   const wx = await weatherMap(env, 'boat', j, date);
   return races.map((r) => ({
@@ -161,7 +163,8 @@ async function boatRaces(env, page, date) {
       motor_no: e.motor_no, motor_2ren_rate: e.motor_2ren_rate, boat_no: e.boat_no, boat_2ren_rate: e.boat_2ren_rate,
       meeting_results_raw: e.meeting_results_raw, hayami_race_no: e.hayami_race_no,
     })),
-    comments: null,
+    comments: entries.filter((e) => e.race_no === r.race_no).flatMap((e) => comments.filter((c) => c.reg_no === e.reg_no)
+      .map((c) => ({ lane: e.lane, reg_no: c.reg_no, name: e.name_b, kind: c.kind, text: c.text, src: c.src, extra: c.extra ? JSON.parse(c.extra) : null, fetched_at: c.fetched_at }))),
     weather: {
       forecast: wx.get(r.race_no) || null,
       official: r.status === 'done' ? { weather: r.weather, wind_dir: r.wind_dir, wind_ms: r.wind_speed_m, wave_cm: r.wave_cm } : null,

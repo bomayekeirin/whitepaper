@@ -319,7 +319,8 @@ function boatView() {
       '<h3>最近の日（初めて取れた時刻＝公開時刻の目安）</h3><table><tr><th>日</th><th>種類</th><th>状態</th><th>初取得</th><th>レース</th><th>読めない行</th></tr>' +
       j.recent.map(function (x) { return '<tr><td>' + x.target.slice(5) + '</td><td>' + KN[x.kind] + '</td><td>' + x.status + (x.http_status ? '（' + x.http_status + '）' : '') + '</td><td>' + jst(x.first_seen_at) + '</td><td>' + (x.races == null ? '' : x.races) + '</td><td>' + (x.parse_errors == null ? '' : x.parse_errors) + '</td></tr>'; }).join('') + '</table>' +
       (j.errors.length ? '<h3>失敗</h3><table>' + j.errors.map(function (x) { return '<tr><td>' + x.target + '</td><td>' + KN[x.kind] + '</td><td>' + (x.http_status || '') + '</td><td>' + E(x.last_error) + '</td><td>' + x.retry_count + '回</td></tr>'; }).join('') + '</table>' : '') +
-      (j.parse_errors.length ? '<h3>読めない行のある日</h3><table>' + j.parse_errors.map(function (x) { return '<tr><td>' + x.target + '</td><td>' + KN[x.kind] + '</td><td>' + x.n + '</td></tr>'; }).join('') + '</table>' : '');
+      (j.parse_errors.length ? '<h3>読めない行のある日</h3><table>' + j.parse_errors.map(function (x) { return '<tr><td>' + x.target + '</td><td>' + KN[x.kind] + '</td><td>' + x.n + '</td></tr>'; }).join('') + '</table>' : '') +
+      '<h3>選手コメント（各場サイト）</h3><table><tr><th>日</th><th>場</th><th>出どころ</th><th>見たページ</th><th>件数</th><th>最終</th></tr>' + ((j.comments || []).map(function (x) { return '<tr><td>' + x.race_date.slice(5) + '</td><td>' + E(x.jcd) + '</td><td>' + E(x.src) + '</td><td>' + x.pages + '</td><td>' + x.got + '</td><td>' + jst(x.last) + '</td></tr>'; }).join('') || '<tr><td colspan="6" class="muted">なし</td></tr>') + '</table>';
     var b1 = document.createElement('button'); b1.className = 's'; b1.textContent = j.off ? '取得を再開' : '取得を止める';
     b1.onclick = function () { api('boat', { method: 'POST', body: { off: !j.off } }).then(boatView); };
     var b2 = document.createElement('button'); b2.className = 's'; b2.textContent = '失敗をすぐやり直す';
