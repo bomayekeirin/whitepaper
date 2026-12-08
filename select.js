@@ -34,6 +34,15 @@ const KEIRIN_VENUES = {
 const KEIRIN_RANK = { GP: 6, G1: 5, G2: 4, G3: 3, F1: 2, F2: 1 };
 const SLOT_OF = { 'モーニング': 'morning', 'ナイター': 'nighter', 'ミッドナイト': 'midnight' };
 
+// WinTicket の開催名は、冠の無い開催では「高知競輪 F2」の形（2026-12-08 本番で確認）。場名＋競輪と、末尾のグレードは、
+//   ページの見出しで別に出すので取り除く。残りが無ければ空（開催名なし）
+export function cleanKeirinName(name, venue, grade) {
+  let n = String(name || '').replace(/[\s\u3000]+/g, ' ').trim();
+  if (venue && n.startsWith(venue + '競輪')) n = n.slice((venue + '競輪').length).trim();
+  if (grade) n = n.replace(new RegExp('[\\s(（]*' + grade + '[)）]?$', 'i'), '').trim();
+  return n;
+}
+
 async function getText(url) {
   const res = await fetch(url, { signal: AbortSignal.timeout(20000), headers: { 'User-Agent': 'Mozilla/5.0' } });
   if (!res.ok) throw new Error(`http_${res.status} ${url}`);
@@ -90,7 +99,7 @@ async function keirinCandidates(date, which) {
       const first = (j.races || []).filter((r) => r.scheduleId === sch[idx].id && Number.isFinite(r.startAt)).sort((a, b) => a.startAt - b.startAt)[0];
       const d8 = (s) => `${String(s.date).slice(0, 4)}-${String(s.date).slice(4, 6)}-${String(s.date).slice(6, 8)}`;
       out.push({
-        sport: 'keirin', venue_code: it.venue_id, venue_name: KEIRIN_VENUES[it.venue_id], meeting_name: (j.cup && j.cup.name) || '',
+        sport: 'keirin', venue_code: it.venue_id, venue_name: KEIRIN_VENUES[it.venue_id], meeting_name: cleanKeirinName((j.cup && j.cup.name) || '', KEIRIN_VENUES[it.venue_id], it.grade),
         grade: it.grade, rank: KEIRIN_RANK[it.grade] || 0, slot: it.slot, day_no: idx + 1,
         start_date: d8(sch[0]), end_date: d8(sch[sch.length - 1]), first_post: first ? hmOf(first.startAt) : null, src: it.cup,
       });

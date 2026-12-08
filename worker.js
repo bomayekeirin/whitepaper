@@ -1,4 +1,4 @@
-// ホワイトペーパー（wpboatkeirin.tokyo） worker.js 第5版（2026-12-08）  ※第5版：対象開催の自動選定（select.js）。選んだ開催は下書きでページを作り、コードも発行  ※第4版：ホーム画面に追加したときのアイコン・ファビコン（public/ に置き、静的アセットとして配信）  ※第3版：ボートの公式ダウンロードの取得（boat-fetch.js）を定期実行に。管理画面に取得の状況  ※第2版：ホームに小さくロゴ（文字で再現）
+// ホワイトペーパー（wpboatkeirin.tokyo） worker.js 第6版（2026-12-08）  ※第6版：競輪の開催名から場名とグレードの重なりを除く（冠の無い開催は開催名なし）  ※第5版：対象開催の自動選定（select.js）。選んだ開催は下書きでページを作り、コードも発行  ※第4版：ホーム画面に追加したときのアイコン・ファビコン（public/ に置き、静的アセットとして配信）  ※第3版：ボートの公式ダウンロードの取得（boat-fetch.js）を定期実行に。管理画面に取得の状況  ※第2版：ホームに小さくロゴ（文字で再現）
 // 構成：GitHub のリポジトリ直下に全ファイルを置き、main への push で自動デプロイ（Workers Builds）。
 //   アイコン類（public/ の中）だけは静的アセットとして配信し、それ以外のアドレスはすべてこのファイルが受け取る。
 //     /p/ページID           … 開催ページ（表のページ）。一般ユーザーが入れるのはここだけ
@@ -13,7 +13,7 @@
 import { renderPage } from './page.js';
 import ADMIN_HTML from './admin.html';
 import { BOAT_SCHEMA, BOAT_TABLES, boatTick, boatStatus } from './boat-fetch.js';
-import { SELECT_SCHEMA, selectTick, selectStatus, previewCandidates } from './select.js';
+import { SELECT_SCHEMA, selectTick, selectStatus, previewCandidates, cleanKeirinName } from './select.js';
 
 // ---------------------------------------------------------------------
 // 小道具
@@ -104,6 +104,9 @@ async function ensureSchema(env) {
   // 後から足した列（第5版：wp_pages.origin＝'auto' は自動選定で作ったページ）
   const cols = (await env.DB.prepare("SELECT name FROM pragma_table_info('wp_pages')").all()).results.map((c) => c.name);
   if (!cols.includes('origin')) await env.DB.prepare('ALTER TABLE wp_pages ADD COLUMN origin TEXT').run();
+  // 第6版：自動で作った競輪のページの開催名から、場名＋競輪とグレードの重なりを取り除く（第5版で作った分の手当て）
+  const dup = (await env.DB.prepare("SELECT id, venue_name, meeting_name, grade FROM wp_pages WHERE sport = 'keirin' AND origin = 'auto' AND meeting_name LIKE venue_name || '競輪%'").all()).results;
+  for (const r of dup) await env.DB.prepare('UPDATE wp_pages SET meeting_name = ? WHERE id = ?').bind(cleanKeirinName(r.meeting_name, r.venue_name, r.grade), r.id).run();
   schemaReady = true;
 }
 async function getSetting(env, name) {
@@ -266,7 +269,7 @@ async function pageView(request, env, id, ctx) {
   }
   const today = jstDate();
   const day = dayOf(page, today);
-  const faxLeft = `${today.replace(/-/g, '')} STU ${venueFull(page)} ${page.meeting_name}${day ? ' ' + day + '日目' : ''}`;
+  const faxLeft = [today.replace(/-/g, ''), 'STU', venueFull(page), page.meeting_name, day ? day + '日目' : ''].filter(Boolean).join(' ');
   const res = html(renderPage({ page, articles, secrets, unlocked, faxLeft, opsCode: opsHyphen(page.ops_code) }));
   // 計測（管理者の閲覧は数えない）
   if (!admin) {
@@ -427,7 +430,7 @@ async function insertPage(env, p, origin) {
   const ops = p.start_date.replace(/-/g, '') + rid(8, 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789');
   await env.DB.prepare(
     'INSERT INTO wp_pages (id, sport, venue_code, venue_name, meeting_name, grade, start_date, end_date, days, slot, first_post, ops_code, status, created_at, origin) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
-  ).bind(id, p.sport, p.venue_code || null, p.venue_name, p.meeting_name || '（開催名未取得）', p.grade || null, p.start_date, p.end_date, days, p.slot, p.first_post || null, ops, 'draft', now(), origin).run();
+  ).bind(id, p.sport, p.venue_code || null, p.venue_name, p.meeting_name == null ? '' : p.meeting_name, p.grade || null, p.start_date, p.end_date, days, p.slot, p.first_post || null, ops, 'draft', now(), origin).run();
   await adminLog(env, 'page_create', id, { sport: p.sport, venue: p.venue_name, meeting: p.meeting_name, origin });
   return id;
 }
@@ -445,7 +448,7 @@ function noteTexts(page, url, code, today) {
   const sportHead = page.sport === 'boat' ? 'ボートレース予想' : '競輪予想';
   const head = [venueFull(page), page.meeting_name, page.grade].filter(Boolean).join(' ');
   const period = `${md(page.start_date)}〜${md(page.end_date)}`;
-  const title = `${venueFull(page)} ${page.meeting_name}${page.grade ? ' ' + page.grade : ''} ${period}`;
+  const title = [venueFull(page), page.meeting_name, page.grade, period].filter(Boolean).join(' ');
   const lines = [sportHead, '', head, `開催期間 ${period}`, ''];
   if (day >= 2) {
     const done = day === 2 ? '初日' : `初日〜${day - 1}日目`;
