@@ -1,0 +1,578 @@
+// ホワイトペーパー（wpboatkeirin.tokyo） worker.js 第1版（2026-12-08）
+// 構成：GitHub のリポジトリ直下に全ファイルを置き、main への push で自動デプロイ（Workers Builds）。
+//   すべてのアドレスをこのファイルが受け取る。画面のファイル（静的アセット）は持たない。
+//     /p/ページID           … 開催ページ（表のページ）。一般ユーザーが入れるのはここだけ
+//     /p/ページID/unlock    … コードの照合（POST）
+//     /admin                … 管理ページ（4桁パスコード）
+//     /api/admin/…          … 管理ページの窓口
+//     /api/hook/materials   … lhh（Muse）からの素材の受け口（Bearer トークン）
+//     それ以外（/ を含む）  … 何もない白いページ（ホームへは入れない）
+// 型の出どころ：土台は Rehab（フラット構成・フック受付）、コードの照合・回数制限・計測は BattleBank。
+
+import { renderPage } from './page.js';
+import ADMIN_HTML from './admin.html';
+
+// ---------------------------------------------------------------------
+// 小道具
+// ---------------------------------------------------------------------
+const now = () => Math.floor(Date.now() / 1000);
+const jstDate = (ts = now()) => new Date((ts + 9 * 3600) * 1000).toISOString().slice(0, 10);
+const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), {
+  status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers },
+});
+const html = (body, status = 200, headers = {}) => new Response(body, {
+  status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex', ...headers },
+});
+const BLANK = '<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title></title><style>html,body{margin:0;background:#fff}</style></head><body></body></html>';
+const blank = (status = 200) => html(BLANK, status);
+
+function readCookie(request, name) {
+  const c = request.headers.get('Cookie') || '';
+  for (const part of c.split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0 && part.slice(0, i).trim() === name) return decodeURIComponent(part.slice(i + 1).trim());
+  }
+  return null;
+}
+function rid(len, chars = 'abcdefghjkmnpqrstuvwxyz23456789') {
+  const b = crypto.getRandomValues(new Uint8Array(len));
+  return [...b].map((x) => chars[x % chars.length]).join('');
+}
+async function sha256hex(text) {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+async function hmacHex(secret, text) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(text));
+  return [...new Uint8Array(sig)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+async function readBody(request, max = 20000) {
+  const t = await request.text();
+  if (t.length > max) return null;
+  try { return JSON.parse(t); } catch (e) { return null; }
+}
+// 日付 'YYYY-MM-DD' の日本時間0時（unix秒）
+const jstMidnight = (ymd) => Math.floor(Date.parse(ymd + 'T00:00:00+09:00') / 1000);
+const addDays = (ymd, n) => jstDate(jstMidnight(ymd) + n * 86400 + 3600);
+const md = (ymd) => `${Number(ymd.slice(5, 7))}/${Number(ymd.slice(8, 10))}`;
+
+// ---------------------------------------------------------------------
+// データベースの表（起動して最初の依頼のときに、足りなければ作る。内容は schema.sql と同じ）
+// ---------------------------------------------------------------------
+const SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS wp_settings ( name TEXT PRIMARY KEY, value TEXT )`,
+  `CREATE TABLE IF NOT EXISTS wp_pages ( id TEXT PRIMARY KEY, sport TEXT NOT NULL CHECK (sport IN ('keirin','boat')), venue_code TEXT, venue_name TEXT NOT NULL, meeting_name TEXT NOT NULL, grade TEXT, start_date TEXT NOT NULL, end_date TEXT NOT NULL, days INTEGER NOT NULL, slot TEXT NOT NULL DEFAULT 'day' CHECK (slot IN ('morning','day','nighter','midnight')), first_post TEXT, ops_code TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','open','closed')), created_at INTEGER NOT NULL, published_at INTEGER, closed_at INTEGER )`,
+  `CREATE INDEX IF NOT EXISTS idx_wp_pages_dates ON wp_pages(end_date, start_date)`,
+  // 記事（加筆のみ。更新・削除の窓口は作らない）
+  `CREATE TABLE IF NOT EXISTS wp_articles ( id INTEGER PRIMARY KEY AUTOINCREMENT, page_id TEXT NOT NULL REFERENCES wp_pages(id), day_no INTEGER NOT NULL, kind TEXT, title TEXT, body TEXT NOT NULL, created_at INTEGER NOT NULL, source TEXT )`,
+  `CREATE INDEX IF NOT EXISTS idx_wp_articles_page ON wp_articles(page_id, id)`,
+  // 黒塗りの中身（記事ごと・何番目か）
+  `CREATE TABLE IF NOT EXISTS wp_secrets ( article_id INTEGER NOT NULL REFERENCES wp_articles(id), idx INTEGER NOT NULL, text TEXT NOT NULL, PRIMARY KEY (article_id, idx) )`,
+  // コード（4桁）。ページごと。note_url は配布した note の記事
+  `CREATE TABLE IF NOT EXISTS wp_codes ( id INTEGER PRIMARY KEY AUTOINCREMENT, page_id TEXT NOT NULL REFERENCES wp_pages(id), code TEXT NOT NULL, valid_from INTEGER NOT NULL, valid_until INTEGER NOT NULL, note_url TEXT, created_at INTEGER NOT NULL )`,
+  `CREATE INDEX IF NOT EXISTS idx_wp_codes_page ON wp_codes(page_id, valid_until)`,
+  // 4桁の入力の失敗回数（接続元ごと・1時間ごと・種類ごと：page／admin）
+  `CREATE TABLE IF NOT EXISTS wp_code_fails ( kind TEXT NOT NULL, ip_key TEXT NOT NULL, slot INTEGER NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (kind, ip_key, slot) )`,
+  // 計測：ページを開いた回数（日ごと）、開いた端末（日ごと）、解除した端末（＝購入数の把握）、コードの入力の成否
+  `CREATE TABLE IF NOT EXISTS wp_m_views ( page_id TEXT NOT NULL, day TEXT NOT NULL, views INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (page_id, day) )`,
+  `CREATE TABLE IF NOT EXISTS wp_m_visitors ( page_id TEXT NOT NULL, day TEXT NOT NULL, vid TEXT NOT NULL, PRIMARY KEY (page_id, day, vid) )`,
+  `CREATE TABLE IF NOT EXISTS wp_m_unlocks ( page_id TEXT NOT NULL, vid TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (page_id, vid) )`,
+  `CREATE TABLE IF NOT EXISTS wp_m_tries ( page_id TEXT NOT NULL, day TEXT NOT NULL, ok INTEGER NOT NULL DEFAULT 0, ng INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (page_id, day) )`,
+  // lhh（Muse）からの素材
+  `CREATE TABLE IF NOT EXISTS wp_materials ( id INTEGER PRIMARY KEY AUTOINCREMENT, event_id TEXT NOT NULL UNIQUE, sport TEXT, venue TEXT, race_date TEXT, page_id TEXT, racer TEXT, category TEXT, title TEXT, body TEXT NOT NULL, source TEXT, source_url TEXT, fetched_at TEXT, confirmed INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL )`,
+  `CREATE INDEX IF NOT EXISTS idx_wp_materials_date ON wp_materials(race_date, venue)`,
+  `CREATE TABLE IF NOT EXISTS wp_admin_log ( id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, action TEXT NOT NULL, target TEXT, note TEXT )`,
+];
+let schemaReady = false;
+async function ensureSchema(env) {
+  if (schemaReady) return;
+  const row = await env.DB.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name LIKE 'wp_%'").first();
+  if (!row || row.n < 12) await env.DB.batch(SCHEMA.map((q) => env.DB.prepare(q)));
+  schemaReady = true;
+}
+async function getSetting(env, name) {
+  const r = await env.DB.prepare('SELECT value FROM wp_settings WHERE name = ?').bind(name).first();
+  return r ? r.value : null;
+}
+async function setSetting(env, name, value) {
+  await env.DB.prepare('INSERT OR REPLACE INTO wp_settings (name, value) VALUES (?, ?)').bind(name, value).run();
+}
+// 署名の鍵（最初に使うときに作ってデータベースに持つ）
+async function signKey(env) {
+  let s = await getSetting(env, 'sign_key');
+  if (!s) {
+    s = rid(48, 'abcdef0123456789');
+    await env.DB.prepare('INSERT OR IGNORE INTO wp_settings (name, value) VALUES (?, ?)').bind('sign_key', s).run();
+    s = await getSetting(env, 'sign_key');
+  }
+  return s;
+}
+async function adminLog(env, action, target, note) {
+  await env.DB.prepare('INSERT INTO wp_admin_log (at, action, target, note) VALUES (?, ?, ?, ?)').bind(now(), action, target || null, note ? JSON.stringify(note) : null).run();
+}
+
+// ---------------------------------------------------------------------
+// 回数制限（BattleBank と同じ型）
+// ---------------------------------------------------------------------
+async function rateLimit(request, env, kind) {
+  const ip = request.headers.get('CF-Connecting-IP');
+  if (!ip) return null;
+  const limiter = env[kind];
+  if (!limiter || typeof limiter.limit !== 'function') return null;
+  try {
+    const { success } = await limiter.limit({ key: ip });
+    if (success) return null;
+  } catch (e) { return null; }
+  return json({ ok: false, error: 'rate_limited' }, 429, { 'Retry-After': '30' });
+}
+// 4桁の入力の失敗：接続元ごと・1時間に FAIL_MAX 回で止める
+const FAIL_MAX = 10;
+async function failKey(request, env) {
+  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  return (await hmacHex(await signKey(env), 'ip:' + ip)).slice(0, 24);
+}
+async function failCount(env, kind, ipKey) {
+  const r = await env.DB.prepare('SELECT n FROM wp_code_fails WHERE kind = ? AND ip_key = ? AND slot = ?').bind(kind, ipKey, Math.floor(now() / 3600)).first();
+  return r ? r.n : 0;
+}
+async function failAdd(env, kind, ipKey) {
+  await env.DB.prepare('INSERT INTO wp_code_fails (kind, ip_key, slot, n) VALUES (?, ?, ?, 1) ON CONFLICT(kind, ip_key, slot) DO UPDATE SET n = n + 1')
+    .bind(kind, ipKey, Math.floor(now() / 3600)).run();
+}
+
+// ---------------------------------------------------------------------
+// 入口
+// ---------------------------------------------------------------------
+export default {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    try {
+      await ensureSchema(env);
+      return await route(request, env, url, ctx);
+    } catch (e) {
+      console.error('wp error:', e && e.stack ? e.stack : e);
+      return url.pathname.startsWith('/api/') ? json({ ok: false, error: 'server_error' }, 500) : blank(500);
+    }
+  },
+  async scheduled(event, env, ctx) {
+    try {
+      await ensureSchema(env);
+      await pruneMetrics(env);
+    } catch (e) {
+      console.error('scheduled error:', e && e.stack ? e.stack : e);
+    }
+  },
+};
+
+async function route(request, env, url, ctx) {
+  const path = url.pathname;
+  const method = request.method;
+
+  // 開催ページ
+  let m = /^\/p\/([a-z0-9]{10})\/?$/.exec(path);
+  if (m && method === 'GET') return pageView(request, env, m[1], ctx);
+  m = /^\/p\/([a-z0-9]{10})\/unlock$/.exec(path);
+  if (m && method === 'POST') return pageUnlock(request, env, m[1]);
+
+  // 管理ページ
+  if (path === '/admin' && method === 'GET') return html(ADMIN_HTML, 200, { 'X-Frame-Options': 'DENY' });
+  if (path === '/api/admin/login' && method === 'POST') return adminLogin(request, env);
+  if (path === '/api/admin/logout' && method === 'POST') return json({ ok: true }, 200, { 'Set-Cookie': `${ADMIN_COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict` });
+  if (path.startsWith('/api/admin/')) {
+    const limited = await rateLimit(request, env, method === 'GET' ? 'RL_READ' : 'RL_WRITE');
+    if (limited) return limited;
+    if (!(await isAdmin(request, env))) return json({ ok: false, error: 'login_required' }, 401);
+    if (method !== 'GET' && !sameOrigin(request, url)) return json({ ok: false, error: 'origin' }, 403);
+    return adminRoute(request, env, url, path.slice('/api/admin/'.length), method);
+  }
+
+  // lhh（Muse）からの素材
+  if (path === '/api/hook/materials' && method === 'POST') return hookMaterials(request, env, url);
+
+  if (path === '/robots.txt') return new Response('User-agent: *\nDisallow: /\n', { headers: { 'Content-Type': 'text/plain' } });
+  // ホームを含め、それ以外は何もない白いページ
+  return blank(path === '/' ? 200 : 404);
+}
+
+function sameOrigin(request, url) {
+  const o = request.headers.get('Origin');
+  return !o || o === url.origin;
+}
+
+// ---------------------------------------------------------------------
+// 開催ページ
+// ---------------------------------------------------------------------
+const VID_COOKIE = 'wp_v';
+const UNLOCK_COOKIE = (id) => 'wp_u_' + id;
+
+async function loadPage(env, id) {
+  return env.DB.prepare('SELECT * FROM wp_pages WHERE id = ?').bind(id).first();
+}
+// 日本時間の今日が、開催の何日目か（開催前は 0、終了後は最終日の数）
+function dayOf(page, today = jstDate()) {
+  if (today < page.start_date) return 0;
+  if (today > page.end_date) return page.days;
+  return Math.round((jstMidnight(today) - jstMidnight(page.start_date)) / 86400) + 1;
+}
+const SPORT_LABEL = { keirin: '競輪', boat: 'ボートレース' };
+// 場名＋競技：競輪は「豊橋競輪」、ボートは「ボートレース徳山」
+const venueFull = (p) => (p.sport === 'boat' ? 'ボートレース' + p.venue_name : p.venue_name + '競輪');
+const opsHyphen = (c) => String(c).match(/.{1,4}/g).join('-');
+
+async function unlockedFor(request, env, page) {
+  const c = readCookie(request, UNLOCK_COOKIE(page.id));
+  const mm = c && /^(\d{9,11})\.([0-9a-f]{64})$/.exec(c);
+  if (!mm || Number(mm[1]) <= now()) return false;
+  return (await hmacHex(await signKey(env), `u:${page.id}:${mm[1]}`)) === mm[2];
+}
+
+async function pageView(request, env, id, ctx) {
+  const limited = await rateLimit(request, env, 'RL_READ');
+  if (limited) return blank(429);
+  const page = await loadPage(env, id);
+  if (!page || page.status === 'draft') {
+    // 下書きは、管理者だけが見られる（確認用）
+    if (!page || !(await isAdmin(request, env))) return blank(404);
+  }
+  const admin = page.status === 'draft' || (await isAdmin(request, env));
+  const unlocked = admin || (await unlockedFor(request, env, page));
+  const articles = (await env.DB.prepare('SELECT id, day_no, kind, title, body, created_at FROM wp_articles WHERE page_id = ? ORDER BY id').bind(id).all()).results;
+  const secrets = new Map();
+  if (articles.length) {
+    const rows = (await env.DB.prepare('SELECT s.article_id, s.idx, s.text FROM wp_secrets s JOIN wp_articles a ON a.id = s.article_id WHERE a.page_id = ?').bind(id).all()).results;
+    for (const r of rows) {
+      if (!secrets.has(r.article_id)) secrets.set(r.article_id, new Map());
+      secrets.get(r.article_id).set(r.idx, r.text);
+    }
+  }
+  const today = jstDate();
+  const day = dayOf(page, today);
+  const faxLeft = `${today.replace(/-/g, '')} STU ${venueFull(page)} ${page.meeting_name}${day ? ' ' + day + '日目' : ''}`;
+  const res = html(renderPage({ page, articles, secrets, unlocked, faxLeft, opsCode: opsHyphen(page.ops_code) }));
+  // 計測（管理者の閲覧は数えない）
+  if (!admin) {
+    let vid = readCookie(request, VID_COOKIE);
+    if (!vid || !/^[a-z0-9]{16}$/.test(vid)) {
+      vid = rid(16);
+      res.headers.append('Set-Cookie', `${VID_COOKIE}=${vid}; Path=/; Max-Age=${400 * 86400}; HttpOnly; Secure; SameSite=Lax`);
+    }
+    const ua = request.headers.get('User-Agent') || '';
+    if (!/bot|crawl|spider|preview|facebookexternalhit|Twitterbot|Slackbot|Discordbot/i.test(ua)) {
+      ctx.waitUntil(env.DB.batch([
+        env.DB.prepare('INSERT INTO wp_m_views (page_id, day, views) VALUES (?, ?, 1) ON CONFLICT(page_id, day) DO UPDATE SET views = views + 1').bind(id, today),
+        env.DB.prepare('INSERT OR IGNORE INTO wp_m_visitors (page_id, day, vid) VALUES (?, ?, ?)').bind(id, today, vid),
+      ]).catch((e) => console.error('metric error', e)));
+    }
+  }
+  return res;
+}
+
+async function pageUnlock(request, env, id) {
+  const limited = await rateLimit(request, env, 'RL_CODE');
+  if (limited) return limited;
+  const page = await loadPage(env, id);
+  if (!page || page.status === 'draft') return json({ ok: false, error: 'not_found' }, 404);
+  const b = await readBody(request, 500);
+  const code = String((b && b.code) || '');
+  if (!/^\d{4}$/.test(code)) return json({ ok: false, error: 'invalid' }, 400);
+  const ipKey = await failKey(request, env);
+  if ((await failCount(env, 'page', ipKey)) >= FAIL_MAX) return json({ ok: false, error: 'too_many_attempts' }, 429);
+  const t = now(), today = jstDate(t);
+  const hit = await env.DB.prepare('SELECT MAX(valid_until) AS until FROM wp_codes WHERE page_id = ? AND code = ? AND valid_from <= ? AND valid_until > ?').bind(id, code, t, t).first();
+  if (!hit || !hit.until) {
+    await failAdd(env, 'page', ipKey);
+    await env.DB.prepare('INSERT INTO wp_m_tries (page_id, day, ok, ng) VALUES (?, ?, 0, 1) ON CONFLICT(page_id, day) DO UPDATE SET ng = ng + 1').bind(id, today).run();
+    return json({ ok: false, error: 'wrong_code' }, 400);
+  }
+  const until = hit.until;
+  const sig = await hmacHex(await signKey(env), `u:${id}:${until}`);
+  const vid = readCookie(request, VID_COOKIE);
+  const stmts = [env.DB.prepare('INSERT INTO wp_m_tries (page_id, day, ok, ng) VALUES (?, ?, 1, 0) ON CONFLICT(page_id, day) DO UPDATE SET ok = ok + 1').bind(id, today)];
+  stmts.push(env.DB.prepare('INSERT OR IGNORE INTO wp_m_unlocks (page_id, vid, at) VALUES (?, ?, ?)').bind(id, vid && /^[a-z0-9]{16}$/.test(vid) ? vid : 'x' + rid(15), t));
+  await env.DB.batch(stmts);
+  return json({ ok: true }, 200, { 'Set-Cookie': `${UNLOCK_COOKIE(id)}=${until}.${sig}; Path=/p/${id}; Max-Age=${Math.max(60, until - t)}; HttpOnly; Secure; SameSite=Lax` });
+}
+
+// ---------------------------------------------------------------------
+// 管理ページ：4桁パスコード（シークレット ADMIN_PASSCODE）＋署名付きクッキー
+//   パスコードを変えると、それまでのクッキーは使えなくなる（署名にパスコードのハッシュを含める）
+// ---------------------------------------------------------------------
+const ADMIN_COOKIE = 'wp_admin';
+const ADMIN_DAYS = 30;
+async function adminSig(env, exp) {
+  const pc = String(env.ADMIN_PASSCODE || '');
+  return hmacHex(await signKey(env), `admin:${exp}:${await sha256hex('pc|' + pc)}`);
+}
+async function isAdmin(request, env) {
+  if (!/^\d{4}$/.test(String(env.ADMIN_PASSCODE || ''))) return false;
+  const c = readCookie(request, ADMIN_COOKIE);
+  const mm = c && /^(\d{9,11})\.([0-9a-f]{64})$/.exec(c);
+  if (!mm || Number(mm[1]) <= now()) return false;
+  return (await adminSig(env, mm[1])) === mm[2];
+}
+async function adminLogin(request, env) {
+  const limited = await rateLimit(request, env, 'RL_CODE');
+  if (limited) return limited;
+  const pc = String(env.ADMIN_PASSCODE || '');
+  if (!/^\d{4}$/.test(pc)) return json({ ok: false, error: 'passcode_not_set' }, 503);
+  const ipKey = await failKey(request, env);
+  if ((await failCount(env, 'admin', ipKey)) >= FAIL_MAX) return json({ ok: false, error: 'too_many_attempts' }, 429);
+  const b = await readBody(request, 500);
+  const code = String((b && b.code) || '');
+  if (code !== pc) {
+    await failAdd(env, 'admin', ipKey);
+    return json({ ok: false, error: 'wrong_code' }, 400);
+  }
+  const exp = now() + ADMIN_DAYS * 86400;
+  await adminLog(env, 'login', null, null);
+  return json({ ok: true }, 200, { 'Set-Cookie': `${ADMIN_COOKIE}=${exp}.${await adminSig(env, exp)}; Path=/; Max-Age=${ADMIN_DAYS * 86400}; HttpOnly; Secure; SameSite=Strict` });
+}
+
+const VALID_SLOTS = ['morning', 'day', 'nighter', 'midnight'];
+const YMD = /^\d{4}-\d{2}-\d{2}$/;
+
+async function adminRoute(request, env, url, p, method) {
+  if (method === 'GET' && p === 'pages') return adminPages(env);
+  if (method === 'POST' && p === 'pages') return adminCreatePage(request, env);
+  let m = /^pages\/([a-z0-9]{10})$/.exec(p);
+  if (m && method === 'GET') return adminPage(env, url, m[1]);
+  m = /^pages\/([a-z0-9]{10})\/status$/.exec(p);
+  if (m && method === 'POST') return adminPageStatus(request, env, m[1]);
+  m = /^pages\/([a-z0-9]{10})\/articles$/.exec(p);
+  if (m && method === 'POST') return adminAddArticle(request, env, m[1]);
+  m = /^pages\/([a-z0-9]{10})\/code$/.exec(p);
+  if (m && method === 'POST') return adminIssueCode(request, env, m[1]);
+  m = /^pages\/([a-z0-9]{10})\/note-url$/.exec(p);
+  if (m && method === 'POST') return adminNoteUrl(request, env, m[1]);
+  if (method === 'GET' && p === 'materials') return adminMaterials(env, url);
+  if (method === 'GET' && p === 'hook') return adminHookInfo(env, url);
+  if (method === 'POST' && p === 'hook') return adminHookIssue(request, env, url);
+  return json({ ok: false, error: 'not_found' }, 404);
+}
+
+// 管理ページの一覧（ホーム）。いま進行中・これからの開催と、終わって3日以内の開催
+async function adminPages(env) {
+  const today = jstDate();
+  const rows = (await env.DB.prepare(
+    `SELECT p.*,
+       (SELECT COUNT(*) FROM wp_m_unlocks u WHERE u.page_id = p.id) AS unlocks,
+       (SELECT COALESCE(SUM(views),0) FROM wp_m_views v WHERE v.page_id = p.id AND v.day = ?1) AS views_today,
+       (SELECT COUNT(*) FROM wp_articles a WHERE a.page_id = p.id) AS articles,
+       (SELECT COUNT(*) FROM wp_codes c WHERE c.page_id = p.id AND c.valid_until > ?2) AS codes_active
+     FROM wp_pages p WHERE p.end_date >= ?3 ORDER BY p.start_date, p.created_at`
+  ).bind(today, now(), addDays(today, -3)).all()).results;
+  return json({ ok: true, today, now: now(), pages: rows.map((r) => ({
+    id: r.id, sport: r.sport, venue_name: r.venue_name, venue_full: venueFull(r), meeting_name: r.meeting_name, grade: r.grade,
+    start_date: r.start_date, end_date: r.end_date, days: r.days, day: dayOf(r, today), slot: r.slot, first_post: r.first_post,
+    status: r.status, unlocks: r.unlocks, views_today: r.views_today, articles: r.articles, code_ready: r.codes_active > 0,
+  })) });
+}
+
+async function adminCreatePage(request, env) {
+  const b = await readBody(request);
+  if (!b) return json({ ok: false, error: 'bad_json' }, 400);
+  const sport = b.sport === 'boat' ? 'boat' : b.sport === 'keirin' ? 'keirin' : null;
+  const venue = String(b.venue_name || '').trim().slice(0, 20);
+  const meeting = String(b.meeting_name || '').trim().slice(0, 60);
+  const grade = String(b.grade || '').trim().slice(0, 10) || null;
+  const start = String(b.start_date || ''), end = String(b.end_date || '');
+  const slot = VALID_SLOTS.includes(b.slot) ? b.slot : null;
+  const firstPost = /^\d{1,2}:\d{2}$/.test(String(b.first_post || '')) ? String(b.first_post) : null;
+  if (!sport || !venue || !meeting || !YMD.test(start) || !YMD.test(end) || end < start || !slot) return json({ ok: false, error: 'invalid' }, 400);
+  const days = Math.round((jstMidnight(end) - jstMidnight(start)) / 86400) + 1;
+  if (days < 1 || days > 7) return json({ ok: false, error: 'invalid_days' }, 400);
+  const id = rid(10);
+  // 判別用16桁コード：開催初日（8桁）＋英数字8桁
+  const ops = start.replace(/-/g, '') + rid(8, 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789');
+  await env.DB.prepare(
+    'INSERT INTO wp_pages (id, sport, venue_code, venue_name, meeting_name, grade, start_date, end_date, days, slot, first_post, ops_code, status, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+  ).bind(id, sport, String(b.venue_code || '').slice(0, 4) || null, venue, meeting, grade, start, end, days, slot, firstPost, ops, 'draft', now()).run();
+  await adminLog(env, 'page_create', id, { sport, venue, meeting });
+  return json({ ok: true, id }, 201);
+}
+
+function noteTexts(page, url, code, today) {
+  const day = dayOf(page, today);
+  const sportHead = page.sport === 'boat' ? 'ボートレース予想' : '競輪予想';
+  const head = [venueFull(page), page.meeting_name, page.grade].filter(Boolean).join(' ');
+  const period = `${md(page.start_date)}〜${md(page.end_date)}`;
+  const title = `${venueFull(page)} ${page.meeting_name}${page.grade ? ' ' + page.grade : ''} ${period}`;
+  const lines = [sportHead, '', head, `開催期間 ${period}`, ''];
+  if (day >= 2) {
+    const done = day === 2 ? '初日' : `初日〜${day - 1}日目`;
+    lines.push(`※本日は開催${day}日目。${done}は終了`, `${done}分の買い目と結果検証等は閲覧可`, '');
+  }
+  lines.push('', `開催に関するニュース / レース前情報 / ${page.sport === 'boat' ? '水面' : 'バンク'}情報 / 選手コメント等 / 出走表要点 / 天候速報 / レース予想 / 買い目 /`,
+    '終了分：レース結果（着順・払戻等）/ 振り返り&検証等', '', '', `URL：${url}`, '', '1. 上記のURLを開く', '2. コードを入力する', '3. 黒塗りのないページが見れる', '',
+    '注意', 'コードはこの開催のみ有効。', '見送りレースは買い目欄に「見送り」と記載（黒塗りなし）');
+  return { title, description: lines.join('\n'), code: code || '' };
+}
+
+async function adminPage(env, url, id) {
+  const page = await loadPage(env, id);
+  if (!page) return json({ ok: false, error: 'not_found' }, 404);
+  const t = now(), today = jstDate(t);
+  const [articles, codes, views, tries, unlocks] = await Promise.all([
+    env.DB.prepare('SELECT id, day_no, kind, title, body, created_at, source FROM wp_articles WHERE page_id = ? ORDER BY id').bind(id).all(),
+    env.DB.prepare('SELECT id, code, valid_from, valid_until, note_url, created_at FROM wp_codes WHERE page_id = ? ORDER BY id DESC').bind(id).all(),
+    env.DB.prepare(`SELECT v.day, v.views, (SELECT COUNT(*) FROM wp_m_visitors x WHERE x.page_id = v.page_id AND x.day = v.day) AS visitors FROM wp_m_views v WHERE v.page_id = ? ORDER BY v.day`).bind(id).all(),
+    env.DB.prepare('SELECT day, ok, ng FROM wp_m_tries WHERE page_id = ? ORDER BY day').bind(id).all(),
+    env.DB.prepare('SELECT COUNT(*) AS n FROM wp_m_unlocks WHERE page_id = ?').bind(id).first(),
+  ]);
+  const active = codes.results.find((c) => c.valid_from <= t && c.valid_until > t);
+  const pageUrl = `${url.origin}/p/${id}`;
+  return json({ ok: true, page: { ...page, venue_full: venueFull(page), day: dayOf(page, today), ops_hyphen: opsHyphen(page.ops_code) }, url: pageUrl,
+    articles: articles.results, codes: codes.results, active_code: active || null,
+    note: noteTexts(page, pageUrl, active ? active.code : '', today),
+    stats: { views: views.results, tries: tries.results, unlocks: unlocks ? unlocks.n : 0 } });
+}
+
+async function adminPageStatus(request, env, id) {
+  const b = await readBody(request);
+  const st = b && ['draft', 'open', 'closed'].includes(b.status) ? b.status : null;
+  if (!st) return json({ ok: false, error: 'invalid' }, 400);
+  const page = await loadPage(env, id);
+  if (!page) return json({ ok: false, error: 'not_found' }, 404);
+  const t = now();
+  // 公開した時刻（最初の1回）を残す。これより後に足した記事に「加筆済み」を付ける
+  await env.DB.prepare('UPDATE wp_pages SET status = ?, published_at = COALESCE(published_at, CASE WHEN ? = \'open\' THEN ? END), closed_at = CASE WHEN ? = \'closed\' THEN ? ELSE closed_at END WHERE id = ?')
+    .bind(st, st, t, st, t, id).run();
+  await adminLog(env, 'page_status', id, { status: st });
+  return json({ ok: true });
+}
+
+// 記事の加筆。本文の ［黒］…［／黒］ を取り出して secrets に分ける
+async function adminAddArticle(request, env, id) {
+  const page = await loadPage(env, id);
+  if (!page) return json({ ok: false, error: 'not_found' }, 404);
+  const b = await readBody(request, 60000);
+  if (!b) return json({ ok: false, error: 'bad_json' }, 400);
+  const day = Number(b.day_no);
+  if (!Number.isInteger(day) || day < 0 || day > page.days) return json({ ok: false, error: 'invalid_day' }, 400);
+  const title = String(b.title || '').trim().slice(0, 80) || null;
+  let body = String(b.body || '').replace(/\r\n?/g, '\n').trim();
+  if (!body) return json({ ok: false, error: 'empty' }, 400);
+  if (body.length > 20000) return json({ ok: false, error: 'too_long' }, 400);
+  if (/⟦|⟧/.test(body)) return json({ ok: false, error: 'reserved_char' }, 400);
+  const secrets = [];
+  body = body.replace(/［黒］([\s\S]*?)［／黒］/g, (all, inner) => { secrets.push(inner); return `⟦${secrets.length}⟧`; });
+  if (/［黒］|［／黒］/.test(body)) return json({ ok: false, error: 'unclosed_redaction' }, 400);
+  const r = await env.DB.prepare('INSERT INTO wp_articles (page_id, day_no, kind, title, body, created_at, source) VALUES (?,?,?,?,?,?,?) RETURNING id')
+    .bind(id, day, String(b.kind || '').slice(0, 20) || null, title, body, now(), 'admin').first();
+  if (secrets.length) await env.DB.batch(secrets.map((s, i) => env.DB.prepare('INSERT INTO wp_secrets (article_id, idx, text) VALUES (?, ?, ?)').bind(r.id, i + 1, s)));
+  await adminLog(env, 'article_add', id, { article: r.id, secrets: secrets.length });
+  return json({ ok: true, id: r.id, secrets: secrets.length }, 201);
+}
+
+// コードの発行（4桁）。有効期限は最終日の翌日4時（日本時間。ミッドナイトの最終レースを含めるため）
+async function adminIssueCode(request, env, id) {
+  const page = await loadPage(env, id);
+  if (!page) return json({ ok: false, error: 'not_found' }, 404);
+  const t = now();
+  const until = jstMidnight(addDays(page.end_date, 1)) + 4 * 3600;
+  if (until <= t) return json({ ok: false, error: 'meeting_over' }, 400);
+  const b = (await readBody(request)) || {};
+  const note = String(b.note_url || '').trim().slice(0, 300) || null;
+  if (note && !/^https:\/\/[^\s"'<>]+$/.test(note)) return json({ ok: false, error: 'invalid_note_url' }, 400);
+  // 有効なコードがあれば、そのまま返す（2つ目は作らない。差し替えるときは replace: true）
+  const cur = await env.DB.prepare('SELECT id, code FROM wp_codes WHERE page_id = ? AND valid_from <= ? AND valid_until > ? ORDER BY id DESC LIMIT 1').bind(id, t, t).first();
+  if (cur && !b.replace) return json({ ok: true, code: cur.code, existing: true });
+  let code;
+  do { code = String(crypto.getRandomValues(new Uint16Array(1))[0] % 10000).padStart(4, '0'); } while (cur && code === cur.code);
+  const stmts = [];
+  if (cur) stmts.push(env.DB.prepare('UPDATE wp_codes SET valid_until = ? WHERE id = ?').bind(t, cur.id));
+  stmts.push(env.DB.prepare('INSERT INTO wp_codes (page_id, code, valid_from, valid_until, note_url, created_at) VALUES (?,?,?,?,?,?)').bind(id, code, t, until, note, t));
+  await env.DB.batch(stmts);
+  await adminLog(env, 'code_issue', id, { replace: !!cur });
+  return json({ ok: true, code, until }, 201);
+}
+
+async function adminNoteUrl(request, env, id) {
+  const b = await readBody(request);
+  const note = String((b && b.note_url) || '').trim().slice(0, 300);
+  if (note && !/^https:\/\/[^\s"'<>]+$/.test(note)) return json({ ok: false, error: 'invalid_note_url' }, 400);
+  const t = now();
+  await env.DB.prepare('UPDATE wp_codes SET note_url = ? WHERE page_id = ? AND valid_until > ?').bind(note || null, id, t).run();
+  return json({ ok: true });
+}
+
+// ---------------------------------------------------------------------
+// lhh（Muse）からの素材の受け口（Rehab の /api/hook/lhh と同じ型）
+//   POST /api/hook/materials（Authorization: Bearer トークン）
+//   { event_id, sport, venue, race_date, racer?, category, title?, body, source, source_url?, fetched_at, confirmed }
+//   同じ event_id は1件だけ。1分に30件・1日に1000件まで
+// ---------------------------------------------------------------------
+const HOOK_PER_MIN = 30, HOOK_PER_DAY = 1000, EVENT_RE = /^[A-Za-z0-9._:\-]{1,100}$/;
+const CATEGORIES = ['news', 'prev_result', 'inspection_comment', 'racer_info', 'topic', 'other'];
+async function hookMaterials(request, env, url) {
+  if (url.protocol !== 'https:' && !/^(localhost|127\.0\.0\.1)$/.test(url.hostname)) return json({ ok: false, code: 'https_required' }, 400);
+  const mm = /^Bearer\s+(\S+)$/i.exec(request.headers.get('Authorization') || '');
+  if (!mm) return json({ ok: false, code: 'token_missing' }, 401);
+  let hk = null;
+  try { hk = JSON.parse((await getSetting(env, 'hook')) || 'null'); } catch (e) { hk = null; }
+  if (!hk || !hk.hash || hk.hash !== (await sha256hex('wph|' + mm[1]))) return json({ ok: false, code: 'token_invalid' }, 401);
+  const b = await readBody(request, 30000);
+  if (!b) return json({ ok: false, code: 'bad_json' }, 400);
+  const eventId = String(b.event_id || '').trim();
+  if (!EVENT_RE.test(eventId)) return json({ ok: false, code: 'bad_event_id', field: 'event_id' }, 400);
+  const body = String(b.body || '').trim();
+  if (!body || body.length > 10000) return json({ ok: false, code: 'bad_body', field: 'body' }, 400);
+  const category = CATEGORIES.includes(b.category) ? b.category : null;
+  if (!category) return json({ ok: false, code: 'bad_category', field: 'category', allowed: CATEGORIES }, 400);
+  const raceDate = YMD.test(String(b.race_date || '')) ? b.race_date : null;
+  if (!raceDate) return json({ ok: false, code: 'bad_race_date', field: 'race_date' }, 400);
+  const dup = await env.DB.prepare('SELECT id FROM wp_materials WHERE event_id = ?').bind(eventId).first();
+  if (dup) return json({ ok: true, duplicate: true, id: dup.id });
+  const t = now();
+  const c = await env.DB.prepare('SELECT SUM(CASE WHEN created_at > ?1 THEN 1 ELSE 0 END) AS m, COUNT(*) AS d FROM wp_materials WHERE created_at > ?2').bind(t - 60, t - 86400).first();
+  if (c && (c.m || 0) >= HOOK_PER_MIN) return json({ ok: false, code: 'rate_limited' }, 429, { 'Retry-After': '60' });
+  if (c && (c.d || 0) >= HOOK_PER_DAY) return json({ ok: false, code: 'rate_limited_day' }, 429, { 'Retry-After': '3600' });
+  const s = (v, n) => (v == null ? null : String(v).trim().slice(0, n) || null);
+  try {
+    const r = await env.DB.prepare(
+      'INSERT INTO wp_materials (event_id, sport, venue, race_date, page_id, racer, category, title, body, source, source_url, fetched_at, confirmed, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id'
+    ).bind(eventId, b.sport === 'boat' ? 'boat' : b.sport === 'keirin' ? 'keirin' : null, s(b.venue, 20), raceDate, s(b.page_id, 10), s(b.racer, 40), category,
+      s(b.title, 120), body, s(b.source, 80), s(b.source_url, 500), s(b.fetched_at, 40), b.confirmed ? 1 : 0, t).first();
+    return json({ ok: true, duplicate: false, id: r.id }, 201);
+  } catch (e) {
+    const d2 = await env.DB.prepare('SELECT id FROM wp_materials WHERE event_id = ?').bind(eventId).first();
+    if (d2) return json({ ok: true, duplicate: true, id: d2.id });
+    throw e;
+  }
+}
+async function adminHookInfo(env, url) {
+  let hk = null;
+  try { hk = JSON.parse((await getSetting(env, 'hook')) || 'null'); } catch (e) { hk = null; }
+  return json({ ok: true, url: url.origin + '/api/hook/materials', issued: !!(hk && hk.hash), issued_at: hk && hk.hash ? hk.at : null, categories: CATEGORIES });
+}
+async function adminHookIssue(request, env, url) {
+  const b = await readBody(request);
+  if (b && b.action === 'revoke') {
+    await setSetting(env, 'hook', JSON.stringify({ hash: null, at: now() }));
+    await adminLog(env, 'hook_revoke');
+    return json({ ok: true });
+  }
+  const token = 'wph_' + rid(40, 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789');
+  await setSetting(env, 'hook', JSON.stringify({ hash: await sha256hex('wph|' + token), at: now() }));
+  await adminLog(env, 'hook_issue');
+  return json({ ok: true, token, url: url.origin + '/api/hook/materials' });      // トークンはこの1回だけ返す
+}
+async function adminMaterials(env, url) {
+  const date = YMD.test(url.searchParams.get('date') || '') ? url.searchParams.get('date') : jstDate();
+  const rows = (await env.DB.prepare('SELECT * FROM wp_materials WHERE race_date = ? ORDER BY venue, id').bind(date).all()).results;
+  return json({ ok: true, date, materials: rows });
+}
+
+// ---------------------------------------------------------------------
+// 定期実行：計測の掃除（開いた端末の記録は400日で消す）
+// ---------------------------------------------------------------------
+async function pruneMetrics(env) {
+  const t = now();
+  if (t % 3600 > 120) return;      // 1時間に1回
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM wp_m_visitors WHERE day < ?').bind(jstDate(t - 400 * 86400)),
+    env.DB.prepare('DELETE FROM wp_code_fails WHERE slot < ?').bind(Math.floor(t / 3600) - 48),
+  ]);
+}
+

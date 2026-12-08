@@ -1,0 +1,141 @@
+// ホワイトペーパー page.js 第1版（2026-12-08）
+// 開催ページ（表のページ）の HTML を作る。白背景・文字だけ・等幅。
+//   ・黒塗りの中身は、解除されていない人には HTML に入れない（長さだけ合わせた伏せ字を置く）
+//   ・ページの変更は加筆だけ。記事ごとに、公開後に足したものは「H:MM（加筆済み）」を付ける
+//   ・ズームを止める設定は入れない。開いた直後はキャンバス全体が画面に収まる（読めない大きさ）
+
+export const COL_W = 400;        // 段の幅（読める倍率でスマホの画面幅に合わせる。見本 v3 の値）
+export const COL_GAP = 60;
+export const PAD_X = 64;
+const COLS_PER_ROW = 6;          // 1行に並べる段の数の上限（これを超えた日は下の行へ。横に伸びすぎるとズームが届かなくなるため）
+const COL_MAX_H = 2600;          // 1段の高さの目安（px）。超えたら次の段へ
+
+export const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+// 数字（レース番号・買い目・時刻など）は 400 の太さ。本文は 300
+const numWrap = (s) => s.replace(/([0-9][0-9,.:\/=\-]*)(R?)/g, '<span class="n">$1$2</span>');
+
+// 記事本文の書式：
+//   ［黒］…［／黒］  … 黒塗り（解除前は中身を出さない）。中身は secrets に分けて持ち、本文には ⟦番号⟧ だけを置く
+//   空行で段落を分ける。行頭が「＞」の行は選手コメントの引用（独立行）
+export function renderBody(body, secrets, unlocked) {
+  const paras = String(body || '').split(/\n{2,}/);
+  return paras.map((p) => {
+    const quote = /^＞/.test(p);
+    let html = esc(quote ? p.replace(/^＞\s*/, '') : p).replace(/\n/g, '<br>');
+    html = numWrap(html);
+    html = html.replace(/⟦<span class="n">(\d+)<\/span>⟧|⟦(\d+)⟧/g, (m, a, b) => {
+      const idx = Number(a || b);
+      const t = secrets.get(idx) || '';
+      if (unlocked) return '<span class="open">' + numWrap(esc(t)) + '</span>';
+      // 伏せ字：中身と同じ文字数の全角スペースを黒く塗る（中身は送らない）
+      const w = [...t].reduce((n, ch) => n + (/[ -~]/.test(ch) ? 1 : 2), 0);
+      return '<span class="redact">' + '&nbsp;'.repeat(Math.max(4, w)) + '</span>';
+    });
+    return quote ? `<p class="q">${html}</p>` : `<p>${html}</p>`;
+  }).join('');
+}
+
+// 記事の高さの見積もり（段に振り分けるため）。全角1字＝14px、半角＝7px、行の高さ 27px
+function estimateHeight(a) {
+  const perLine = COL_W;
+  let h = a.title ? 48 : 0;
+  for (const para of String(a.body || '').split(/\n{2,}/)) {
+    for (const line of para.split('\n')) {
+      const w = [...line].reduce((n, ch) => n + (/[ -~]/.test(ch) ? 7 : 14), 0);
+      h += Math.max(1, Math.ceil(w / perLine)) * 27;
+    }
+    h += 13;
+  }
+  return h + 52;
+}
+
+// 記事を日ごとに段へ流し込む。日の区画は左から右へ、行があふれたら下の行へ
+function layout(articles, days) {
+  const groups = [];
+  for (let d = 0; d <= days; d++) {
+    const list = articles.filter((a) => a.day_no === d);
+    if (!list.length) continue;
+    const cols = [[]];
+    let h = 0;
+    for (const a of list) {
+      const ah = estimateHeight(a);
+      if (h > 0 && h + ah > COL_MAX_H) { cols.push([]); h = 0; }
+      cols[cols.length - 1].push(a);
+      h += ah;
+    }
+    groups.push({ day: d, cols });
+  }
+  // 行に詰める
+  const rows = [[]];
+  let n = 0;
+  for (const g of groups) {
+    if (n > 0 && n + g.cols.length > COLS_PER_ROW) { rows.push([]); n = 0; }
+    rows[rows.length - 1].push(g);
+    n += g.cols.length;
+  }
+  const maxCols = Math.max(3, ...rows.map((r) => r.reduce((x, g) => x + g.cols.length, 0)));
+  return { rows, width: PAD_X * 2 + maxCols * COL_W + (maxCols - 1) * COL_GAP };
+}
+
+const hm = (ts) => {
+  const d = new Date((ts + 9 * 3600) * 1000);
+  return `${d.getUTCHours()}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
+};
+
+export function renderPage(p) {
+  const { page, articles, secrets, unlocked, faxLeft, opsCode, dayLabel } = p;
+  const { rows, width } = layout(articles, page.days);
+  const art = (a) => {
+    const sec = secrets.get(a.id) || new Map();
+    const added = page.published_at && a.created_at > page.published_at ? `<span class="add">（${hm(a.created_at)}加筆済み）</span>` : '';
+    return `<article id="a${a.id}">${a.title ? `<h2>${numWrap(esc(a.title))}${added}</h2>` : added ? `<p>${added}</p>` : ''}${renderBody(a.body, sec, unlocked)}</article>`;
+  };
+  const body = rows.map((r) => `<div class="row">${r.map((g) => `<section class="day" id="d${g.day}">${g.cols.map((c) => `<div class="col">${c.map(art).join('')}</div>`).join('')}</section>`).join('')}</div>`).join('');
+  const lock = unlocked ? '' : `<form class="key" id="key" autocomplete="off"><label>コード <input id="kc" inputmode="numeric" pattern="[0-9]*" maxlength="4" size="4"></label> <button>入力</button> <span id="km"></span></form>`;
+  return `<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=${width}, maximum-scale=10">
+<meta name="robots" content="noindex">
+<title>${esc(faxLeft)}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Mono+JP:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+html,body{margin:0;padding:0;background:#fff}
+body{font-family:"Noto Sans Mono JP","Osaka-Mono",monospace;font-weight:300;color:#111;-webkit-text-size-adjust:100%}
+.canvas{width:${width}px;padding:56px ${PAD_X}px 140px;box-sizing:border-box}
+.faxhead{display:flex;justify-content:space-between;align-items:baseline;font-size:15px;letter-spacing:.02em;margin-bottom:20px;white-space:nowrap}
+.faxhead .code{font-weight:400}
+.key{font-size:14px;margin:0 0 44px}
+.key input{font-family:inherit;font-size:14px;font-weight:400;width:4.5em;border:none;border-bottom:1px solid #111;border-radius:0;padding:0 2px;background:transparent;color:#111;outline:none}
+.key button{font-family:inherit;font-size:14px;font-weight:300;border:1px solid #111;background:#fff;color:#111;padding:1px 10px;border-radius:0}
+.row{display:flex;gap:${COL_GAP}px;align-items:flex-start;margin-bottom:80px}
+.day{display:flex;gap:${COL_GAP}px;align-items:flex-start}
+.col{width:${COL_W}px;flex:none}
+article{margin-bottom:52px}
+h2{font-weight:600;font-size:20px;margin:0 0 16px;letter-spacing:.04em}
+h2 .add,p .add{font-weight:300;font-size:13px;letter-spacing:0;margin-left:6px}
+p{font-size:14px;line-height:1.95;margin:0 0 13px}
+p.q{padding-left:1em}
+.n{font-weight:400}
+.redact{background:#111;color:#111;padding:2px 0;user-select:none}
+</style>
+</head>
+<body>
+<div class="canvas">
+<div class="faxhead"><div>${esc(faxLeft)}</div><div class="code">${esc(opsCode)}</div></div>
+${lock}
+${body}
+</div>
+${unlocked ? '' : `<script>
+(function(){var f=document.getElementById('key'),i=document.getElementById('kc'),m=document.getElementById('km');
+f.addEventListener('submit',function(e){e.preventDefault();var c=i.value.replace(/[^0-9]/g,'');if(c.length!==4){m.textContent='4桁';return;}
+m.textContent='';fetch(location.pathname.replace(/\\/$/,'')+'/unlock',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:c})})
+.then(function(r){return r.json().then(function(j){return [r.status,j]})}).then(function(x){if(x[1].ok){location.reload();return;}
+m.textContent=x[0]===429?'しばらく待って入力':'違います';i.value='';}).catch(function(){m.textContent='通信できません';});});})();
+</script>`}
+</body>
+</html>`;
+}

@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>ホワイトペーパー 管理</title>
+<!-- ホワイトペーパー admin.html 第1版（2026-12-08）
+     管理ページ（運営者専用）。見やすさ・使いやすさを優先する（表のページの「文字だけ」の原則には縛られない） -->
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;font-size:15px;color:#111;background:#f4f4f2}
+header{position:sticky;top:0;background:#111;color:#fff;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;z-index:5}
+header b{font-weight:600;letter-spacing:.04em}
+header nav button{background:none;border:1px solid #666;color:#fff;border-radius:6px;padding:4px 9px;margin-left:6px;font-size:13px}
+main{padding:12px;max-width:760px;margin:0 auto}
+.card{background:#fff;border-radius:10px;padding:12px 14px;margin:0 0 12px;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+h2{font-size:16px;margin:4px 0 10px}
+h3{font-size:14px;margin:14px 0 6px;color:#444}
+.band{font-size:12px;color:#666;margin:16px 2px 6px;letter-spacing:.08em}
+.item{background:#fff;border-radius:10px;padding:10px 12px;margin-bottom:8px;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.item .t{font-weight:600}
+.item .s{font-size:13px;color:#555;margin-top:4px;display:flex;flex-wrap:wrap;gap:4px 12px}
+.cd{font-variant-numeric:tabular-nums;font-weight:600}
+.tag{display:inline-block;font-size:11px;padding:1px 6px;border-radius:4px;background:#eee;margin-right:4px}
+.tag.open{background:#dff3e4}.tag.draft{background:#fff2cc}.tag.closed{background:#e5e5e5}
+label{display:block;font-size:13px;color:#444;margin:8px 0 3px}
+input,select,textarea{width:100%;font-size:16px;padding:8px;border:1px solid #ccc;border-radius:6px;background:#fff;font-family:inherit}
+textarea{min-height:160px;line-height:1.6}
+.row2{display:flex;gap:8px}.row2>*{flex:1}
+button.b{font-size:15px;padding:9px 14px;border-radius:8px;border:none;background:#111;color:#fff;margin-top:10px}
+button.s{font-size:13px;padding:5px 10px;border-radius:6px;border:1px solid #bbb;background:#fff;margin:4px 4px 0 0}
+pre.copy{white-space:pre-wrap;word-break:break-all;background:#f7f7f5;border:1px solid #e2e2e2;border-radius:6px;padding:9px;font-size:13px;margin:4px 0;font-family:inherit}
+.muted{color:#777;font-size:12px}
+.err{color:#b00020;font-size:13px;margin-top:6px}
+.ok{color:#126b2c;font-size:13px;margin-top:6px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+td,th{border-bottom:1px solid #eee;padding:4px 6px;text-align:left}
+.art{border-top:1px solid #eee;padding:8px 0;font-size:13px;white-space:pre-wrap}
+#login{max-width:320px;margin:80px auto;text-align:center}
+#login input{text-align:center;font-size:28px;letter-spacing:.4em}
+.hide{display:none}
+</style>
+</head>
+<body>
+<div id="login" class="hide">
+  <p>パスコード</p>
+  <input id="pc" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off">
+  <button class="b" id="pcb">入る</button>
+  <div class="err" id="pce"></div>
+</div>
+<div id="app" class="hide">
+  <header><b>White Paper 管理</b><nav><button data-go="home">一覧</button><button data-go="new">作成</button><button data-go="hook">素材</button></nav></header>
+  <main id="main"></main>
+</div>
+<script>
+'use strict';
+var $ = function (s) { return document.querySelector(s); };
+var E = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+var SLOT = { morning: 'モーニング', day: 'デイ', nighter: 'ナイター', midnight: 'ミッドナイト' };
+var STATUS = { draft: '下書き', open: '公開中', closed: '終了' };
+var BOAT = ['桐生','戸田','江戸川','平和島','多摩川','浜名湖','蒲郡','常滑','津','三国','びわこ','住之江','尼崎','鳴門','丸亀','児島','宮島','徳山','下関','若松','芦屋','福岡','唐津','大村'];
+var timer = null;
+
+function api(path, opt) {
+  opt = opt || {};
+  var init = { method: opt.method || 'GET', headers: {} };
+  if (opt.body) { init.headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(opt.body); }
+  return fetch('/api/admin/' + path, init).then(function (r) {
+    return r.json().catch(function () { return {}; }).then(function (j) {
+      if (r.status === 401) { showLogin(); throw new Error('login'); }
+      j._status = r.status; return j;
+    });
+  });
+}
+function showLogin() { $('#app').classList.add('hide'); $('#login').classList.remove('hide'); $('#pc').focus(); }
+function showApp() { $('#login').classList.add('hide'); $('#app').classList.remove('hide'); }
+$('#pcb').onclick = function () {
+  fetch('/api/admin/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: $('#pc').value }) })
+    .then(function (r) { return r.json().then(function (j) { return [r.status, j]; }); })
+    .then(function (x) {
+      if (x[1].ok) { $('#pc').value = ''; showApp(); home(); return; }
+      $('#pce').textContent = x[0] === 429 ? 'しばらく待ってから入力してください' : x[1].error === 'passcode_not_set' ? 'パスコードが未設定です（Cloudflare のシークレット ADMIN_PASSCODE）' : '違います';
+      $('#pc').value = '';
+    });
+};
+$('#pc').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('#pcb').click(); });
+document.querySelectorAll('header [data-go]').forEach(function (b) { b.onclick = function () { ({ home: home, 'new': newPage, hook: hookView })[b.dataset.go](); }; });
+
+function copyBtn(text) {
+  var b = document.createElement('button'); b.className = 's'; b.textContent = 'コピー';
+  b.onclick = function () { navigator.clipboard.writeText(text).then(function () { b.textContent = 'コピーしました'; setTimeout(function () { b.textContent = 'コピー'; }, 1500); }); };
+  return b;
+}
+function copyBlock(parent, label, text) {
+  var h = document.createElement('h3'); h.textContent = label; parent.appendChild(h);
+  var pre = document.createElement('pre'); pre.className = 'copy'; pre.textContent = text || '（まだありません）'; parent.appendChild(pre);
+  if (text) parent.appendChild(copyBtn(text));
+}
+
+// 1R 発走までの残り（0:00 形式）
+function countdown(p, nowSec, today) {
+  if (p.status === 'closed' || today > p.end_date) return '終了';
+  if (today < p.start_date) return '開催前';
+  if (!p.first_post) return '—';
+  var hm = p.first_post.split(':');
+  var t = Date.parse(today + 'T' + ('0' + hm[0]).slice(-2) + ':' + hm[1] + ':00+09:00') / 1000;
+  var d = t - nowSec;
+  if (d <= 0) return '進行中';
+  return Math.floor(d / 3600) + ':' + ('0' + Math.floor((d % 3600) / 60)).slice(-2);
+}
+
+function home() {
+  clearInterval(timer);
+  api('pages').then(function (j) {
+    var main = $('#main'); main.innerHTML = '';
+    if (!j.pages.length) { main.innerHTML = '<div class="card">開催ページはまだありません。「作成」から作ります。</div>'; return; }
+    var offset = j.now - Math.floor(Date.now() / 1000);
+    ['morning', 'day', 'nighter', 'midnight'].forEach(function (slot) {
+      var list = j.pages.filter(function (p) { return p.slot === slot; });
+      if (!list.length) return;
+      list.sort(function (a, b) { return (a.first_post || '99:99').padStart(5, '0').localeCompare((b.first_post || '99:99').padStart(5, '0')); });
+      var h = document.createElement('div'); h.className = 'band'; h.textContent = SLOT[slot]; main.appendChild(h);
+      list.forEach(function (p) {
+        var d = document.createElement('div'); d.className = 'item';
+        d.innerHTML = '<div class="t"><span class="tag ' + p.status + '">' + STATUS[p.status] + '</span>' + E(p.venue_full) + ' ' + E(p.meeting_name) + (p.grade ? ' ' + E(p.grade) : '') + '</div>' +
+          '<div class="s"><span>' + (p.sport === 'boat' ? 'ボート' : '競輪') + '</span><span>' + (p.day ? p.day + '日目' : '開催前') + '／' + p.start_date.slice(5).replace('-', '/') + '〜' + p.end_date.slice(5).replace('-', '/') + '</span>' +
+          '<span>1R まで <span class="cd" data-id="' + p.id + '"></span></span><span>note ' + (p.code_ready ? 'コード済' : '未') + '</span><span>解除 ' + p.unlocks + '</span><span>今日の閲覧 ' + p.views_today + '</span><span>記事 ' + p.articles + '</span></div>';
+        d.onclick = function () { pageView(p.id); };
+        main.appendChild(d);
+      });
+    });
+    var tick = function () {
+      var n = Math.floor(Date.now() / 1000) + offset, today = new Date((n + 9 * 3600) * 1000).toISOString().slice(0, 10);
+      j.pages.forEach(function (p) { var el = document.querySelector('.cd[data-id="' + p.id + '"]'); if (el) el.textContent = countdown(p, n, today); });
+    };
+    tick(); timer = setInterval(tick, 20000);
+  });
+}
+
+function newPage() {
+  clearInterval(timer);
+  var main = $('#main');
+  main.innerHTML = '<div class="card"><h2>開催ページを作る</h2>' +
+    '<label>競技</label><select id="sp"><option value="keirin">競輪</option><option value="boat">ボートレース</option></select>' +
+    '<label>場名（競輪は「豊橋」、ボートは「徳山」の形）</label><input id="vn" list="vl"><datalist id="vl"></datalist>' +
+    '<label>開催名（正式名称）</label><input id="mn">' +
+    '<label>グレード</label><input id="gr" placeholder="G3 など">' +
+    '<div class="row2"><div><label>初日</label><input id="sd" type="date"></div><div><label>最終日</label><input id="ed" type="date"></div></div>' +
+    '<div class="row2"><div><label>帯</label><select id="sl"><option value="morning">モーニング</option><option value="day" selected>デイ</option><option value="nighter">ナイター</option><option value="midnight">ミッドナイト</option></select></div>' +
+    '<div><label>1R 発走時刻</label><input id="fp" type="time"></div></div>' +
+    '<button class="b" id="mk">作成（下書き）</button><div id="msg"></div></div>';
+  var sync = function () { $('#vl').innerHTML = $('#sp').value === 'boat' ? BOAT.map(function (v) { return '<option value="' + v + '">'; }).join('') : ''; };
+  $('#sp').onchange = sync; sync();
+  $('#mk').onclick = function () {
+    var sp = $('#sp').value, vn = $('#vn').value.trim();
+    var jcd = sp === 'boat' && BOAT.indexOf(vn) >= 0 ? ('0' + (BOAT.indexOf(vn) + 1)).slice(-2) : '';
+    api('pages', { method: 'POST', body: { sport: sp, venue_name: vn, venue_code: jcd, meeting_name: $('#mn').value, grade: $('#gr').value, start_date: $('#sd').value, end_date: $('#ed').value, slot: $('#sl').value, first_post: $('#fp').value } })
+      .then(function (j) { if (j.ok) pageView(j.id); else $('#msg').innerHTML = '<div class="err">入力を確かめてください（' + E(j.error) + '）</div>'; });
+  };
+}
+
+function pageView(id) {
+  clearInterval(timer);
+  api('pages/' + id).then(function (j) {
+    var p = j.page, main = $('#main'); main.innerHTML = '';
+    var c1 = document.createElement('div'); c1.className = 'card';
+    c1.innerHTML = '<h2><span class="tag ' + p.status + '">' + STATUS[p.status] + '</span>' + E(p.venue_full) + ' ' + E(p.meeting_name) + (p.grade ? ' ' + E(p.grade) : '') + '</h2>' +
+      '<div class="muted">' + p.start_date + '〜' + p.end_date + '（' + p.days + '日間）／' + (p.day ? p.day + '日目' : '開催前') + '／' + SLOT[p.slot] + (p.first_post ? '／1R ' + E(p.first_post) : '') + '／判別コード ' + E(p.ops_hyphen) + '</div>' +
+      '<div style="margin-top:8px"><a href="' + E(j.url) + '" target="_blank">' + E(j.url) + '</a></div>';
+    c1.appendChild(copyBtn(j.url));
+    ['draft', 'open', 'closed'].forEach(function (st) {
+      if (st === p.status) return;
+      var b = document.createElement('button'); b.className = 's'; b.textContent = st === 'open' ? '公開する' : st === 'closed' ? '終了にする' : '下書きに戻す';
+      b.onclick = function () { if (st !== 'open' && !confirm(b.textContent + '？')) return; api('pages/' + id + '/status', { method: 'POST', body: { status: st } }).then(function () { pageView(id); }); };
+      c1.appendChild(b);
+    });
+    main.appendChild(c1);
+
+    // note 発行
+    var c2 = document.createElement('div'); c2.className = 'card';
+    c2.innerHTML = '<h2>note</h2>';
+    if (!j.active_code) {
+      var ib = document.createElement('button'); ib.className = 'b'; ib.textContent = 'コードを発行';
+      ib.onclick = function () { api('pages/' + id + '/code', { method: 'POST', body: {} }).then(function () { pageView(id); }); };
+      c2.appendChild(ib);
+    }
+    copyBlock(c2, 'タイトル', j.note.title);
+    copyBlock(c2, '説明文（無料エリア）', j.note.description);
+    copyBlock(c2, 'コード（有料エリア）', j.note.code);
+    if (j.active_code) {
+      var nl = document.createElement('div');
+      nl.innerHTML = '<label>配布した note の記事のアドレス</label><input id="nu" value="' + E(j.active_code.note_url || '') + '" placeholder="https://note.com/…"><button class="s" id="nus">保存</button> <button class="s" id="rc">コードを差し替える</button>';
+      c2.appendChild(nl);
+      setTimeout(function () {
+        $('#nus').onclick = function () { api('pages/' + id + '/note-url', { method: 'POST', body: { note_url: $('#nu').value } }).then(function (r) { alert(r.ok ? '保存しました' : '保存できません'); }); };
+        $('#rc').onclick = function () { if (confirm('今のコードは使えなくなります。差し替えますか？')) api('pages/' + id + '/code', { method: 'POST', body: { replace: true } }).then(function () { pageView(id); }); };
+      });
+    }
+    main.appendChild(c2);
+
+    // 加筆
+    var c3 = document.createElement('div'); c3.className = 'card';
+    var dayOpts = '<option value="0">開催前（事前情報）</option>'; for (var d = 1; d <= p.days; d++) dayOpts += '<option value="' + d + '"' + (d === p.day ? ' selected' : '') + '>' + d + '日目</option>';
+    c3.innerHTML = '<h2>加筆</h2><div class="muted">加筆のみ。書き換え・削除はできません。黒塗りにする部分は ［黒］…［／黒］ で囲みます（選んで「黒塗り」）。</div>' +
+      '<div class="row2"><div><label>区画</label><select id="ad">' + dayOpts + '</select></div><div><label>種類</label><select id="ak"><option value="info">事前情報</option><option value="news">ニュース</option><option value="race">考察と買い目</option><option value="result">結果・振り返り</option><option value="weather">天気</option><option value="bank">バンク・水面</option><option value="important">重要事項</option><option value="other">その他</option></select></div></div>' +
+      '<label>見出し</label><input id="at">' +
+      '<label>本文（空行で段落。行頭「＞」は選手コメントの引用）</label><textarea id="ab"></textarea>' +
+      '<button class="s" id="ar">黒塗り</button><br><button class="b" id="aa">加筆する</button><div id="am"></div>';
+    main.appendChild(c3);
+    $('#ar').onclick = function () {
+      var t = $('#ab'), s = t.selectionStart, e = t.selectionEnd;
+      if (s === e) return;
+      t.value = t.value.slice(0, s) + '［黒］' + t.value.slice(s, e) + '［／黒］' + t.value.slice(e); t.focus();
+    };
+    $('#aa').onclick = function () {
+      if (!confirm('加筆すると、書き換え・削除はできません。加筆しますか？')) return;
+      api('pages/' + id + '/articles', { method: 'POST', body: { day_no: Number($('#ad').value), kind: $('#ak').value, title: $('#at').value, body: $('#ab').value } })
+        .then(function (r) { if (r.ok) pageView(id); else $('#am').innerHTML = '<div class="err">加筆できません（' + E(r.error) + '）</div>'; });
+    };
+
+    // 計測
+    var c4 = document.createElement('div'); c4.className = 'card';
+    var rows = j.stats.views.map(function (v) {
+      var t = j.stats.tries.find(function (x) { return x.day === v.day; }) || { ok: 0, ng: 0 };
+      return '<tr><td>' + v.day.slice(5).replace('-', '/') + '</td><td>' + v.views + '</td><td>' + v.visitors + '</td><td>' + t.ok + '</td><td>' + t.ng + '</td></tr>';
+    }).join('');
+    c4.innerHTML = '<h2>アクセス</h2><div>コード解除（端末数）：<b>' + j.stats.unlocks + '</b></div>' +
+      '<table><tr><th>日</th><th>閲覧</th><th>端末</th><th>解除</th><th>誤入力</th></tr>' + (rows || '<tr><td colspan="5" class="muted">まだありません</td></tr>') + '</table>';
+    main.appendChild(c4);
+
+    // 記事の一覧
+    var c5 = document.createElement('div'); c5.className = 'card';
+    c5.innerHTML = '<h2>記事（' + j.articles.length + '）</h2>' + j.articles.map(function (a) {
+      return '<div class="art"><span class="muted">#' + a.id + '・' + (a.day_no ? a.day_no + '日目' : '開催前') + '・' + E(a.kind || '') + '・' + new Date((a.created_at + 9 * 3600) * 1000).toISOString().slice(5, 16).replace('T', ' ') + '</span>\n<b>' + E(a.title || '') + '</b>\n' + E(a.body) + '</div>';
+    }).join('');
+    main.appendChild(c5);
+  });
+}
+
+function hookView() {
+  clearInterval(timer);
+  api('hook').then(function (j) {
+    var main = $('#main'); main.innerHTML = '';
+    var c = document.createElement('div'); c.className = 'card';
+    c.innerHTML = '<h2>素材の受け口（lhh）</h2><div class="muted">POST ' + E(j.url) + '（Authorization: Bearer トークン）／category：' + E(j.categories.join(', ')) + '</div>' +
+      '<div style="margin-top:6px">トークン：' + (j.issued ? '発行済み（' + new Date((j.issued_at + 9 * 3600) * 1000).toISOString().slice(0, 16).replace('T', ' ') + '）' : '未発行') + '</div>';
+    var ib = document.createElement('button'); ib.className = 's'; ib.textContent = j.issued ? 'トークンを発行し直す' : 'トークンを発行';
+    ib.onclick = function () {
+      if (j.issued && !confirm('今のトークンは使えなくなります。発行し直しますか？')) return;
+      api('hook', { method: 'POST', body: { action: 'issue' } }).then(function (r) { copyBlock(c, 'トークン（この画面でだけ表示。lhh に渡す）', r.token); ib.remove(); });
+    };
+    c.appendChild(ib);
+    main.appendChild(c);
+    var c2 = document.createElement('div'); c2.className = 'card';
+    c2.innerHTML = '<h2>今日の素材</h2><div id="ml" class="muted">読み込み中</div>';
+    main.appendChild(c2);
+    api('materials').then(function (r) {
+      $('#ml').outerHTML = r.materials.length ? r.materials.map(function (x) {
+        return '<div class="art"><span class="muted">' + E(x.venue || '') + '・' + E(x.category) + '・' + (x.confirmed ? '確定' : '未確認') + '・' + E(x.source || '') + '・' + E(x.fetched_at || '') + '</span>\n<b>' + E(x.title || '') + '</b>\n' + E(x.body) + '</div>';
+      }).join('') : '<div class="muted">まだありません</div>';
+    });
+  });
+}
+
+api('pages').then(function () { showApp(); home(); }).catch(function () {});
+</script>
+</body>
+</html>

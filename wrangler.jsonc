@@ -1,0 +1,39 @@
+// ホワイトペーパー（wpboatkeirin.tokyo） wrangler.jsonc 第1版（2026-12-08）
+// この設定ファイルが正（ダッシュボードで変えた設定より、こちらが優先される）。
+// 秘密の値（ADMIN_PASSCODE：管理ページの4桁パスコード）は、ここには書かず、Cloudflare のシークレットに登録する。
+{
+  "name": "whitepaper",
+  "main": "worker.js",
+  // 未来の日付にするとデプロイが失敗するため、過去の日付にしている
+  "compatibility_date": "2026-12-01",
+
+  // 画面のファイルは置かない。ページはすべて worker.js が作って返す（管理ページの HTML は admin.html を取り込む）
+  "rules": [
+    { "type": "Text", "globs": ["**/*.html"], "fallthrough": true }
+  ],
+
+  // データベース（Cloudflare D1）。2026-12-08 にボンバイエが作成した whitepaper-db
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "whitepaper-db",
+      "database_id": "31552a19-53ce-466a-8d16-4d3fcf2773cf"
+    }
+  ],
+
+  // 回数制限（同じ接続元からの1分あたりの回数）。namespace_id は BattleBank（1001〜1004）と重ならない番号
+  //   RL_READ … 読み取り ／ RL_WRITE … 書き込み ／ RL_CODE … 4桁の入力（ページのコード・管理パスコード。総当たり対策）
+  "ratelimits": [
+    { "name": "RL_READ", "namespace_id": "2001", "simple": { "limit": 300, "period": 60 } },
+    { "name": "RL_WRITE", "namespace_id": "2002", "simple": { "limit": 60, "period": 60 } },
+    { "name": "RL_CODE", "namespace_id": "2003", "simple": { "limit": 6, "period": 60 } }
+  ],
+
+  // 定期実行（1分ごと）。ボートの公式ダウンロードの取得、結果の確認、計測の掃除
+  "triggers": { "crons": ["* * * * *"] },
+
+  // 取得元（WinTicket・ボート公式）へは東京の近くから取りに行く（BattleBank と同じ設定）
+  "placement": { "region": "aws:ap-northeast-1" },
+
+  "observability": { "enabled": true }
+}
