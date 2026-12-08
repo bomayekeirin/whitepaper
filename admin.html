@@ -166,6 +166,18 @@ function selectCard(main) {
     var b2 = document.createElement('button'); b2.className = 's'; b2.textContent = j.off ? '自動選定を再開' : '自動選定を止める';
     b2.onclick = function () { api('select', { method: 'POST', body: { off: !j.off } }).then(function () { home(); }); };
     c.appendChild(b1); c.appendChild(b2);
+    // 自動公開
+    var pa = document.createElement('div'); pa.style.marginTop = '10px';
+    pa.innerHTML = '<div>自動公開：<b>' + (j.auto_publish ? 'オン（自動で作ったページはすぐ公開）' : 'オフ（自動で作ったページは下書きで止める）') + '</b></div>';
+    var b3 = document.createElement('button'); b3.className = 's'; b3.textContent = j.auto_publish ? '自動公開をオフにする' : '自動公開をオンにする';
+    b3.onclick = function () { if (!confirm(b3.textContent + '？')) return; api('select', { method: 'POST', body: { auto_publish: !j.auto_publish } }).then(function () { home(); }); };
+    pa.appendChild(b3);
+    if (j.auto_drafts) {
+      var b4 = document.createElement('button'); b4.className = 's'; b4.textContent = '今ある自動の下書き（' + j.auto_drafts + '件）を公開';
+      b4.onclick = function () { if (!confirm(b4.textContent + '？')) return; api('select', { method: 'POST', body: { publish_drafts: true } }).then(function () { home(); }); };
+      pa.appendChild(b4);
+    }
+    c.appendChild(pa);
   });
 }
 

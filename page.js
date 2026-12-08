@@ -1,8 +1,11 @@
-// ホワイトペーパー page.js 第4版（2026-12-08）  ※第4版：書体を Noto Sans Mono（英数字）＋Noto Sans JP（日本語）に（「Noto Sans Mono JP」は配布されておらず読み込めていなかった）。og:image  ※第3版：加筆の行（行ごとに加筆時刻）  ※第2版：アイコンの指定
+// ホワイトペーパー page.js 第5版（2026-12-08）  ※第5版：ズームの吸着（読める倍率の近くで指を離すと、近い段が画面の中央に収まるよう横位置を合わせる）  ※第4版：書体を Noto Sans Mono（英数字）＋Noto Sans JP（日本語）に（「Noto Sans Mono JP」は配布されておらず読み込めていなかった）。og:image  ※第3版：加筆の行（行ごとに加筆時刻）  ※第2版：アイコンの指定
 // 開催ページ（表のページ）の HTML を作る。白背景・文字だけ・等幅。
 //   ・黒塗りの中身は、解除されていない人には HTML に入れない（長さだけ合わせた伏せ字を置く）
 //   ・ページの変更は加筆だけ。記事ごとに、公開後に足したものは「H:MM（加筆済み）」を付ける
 //   ・ズームを止める設定は入れない。開いた直後はキャンバス全体が画面に収まる（読めない大きさ）
+//   ・ズームの吸着（第5版）：ブラウザの倍率はページ側から変えられないため、倍率は利用者のピンチ（またはダブルタップの標準の動き＝段の幅に合わせる）に任せ、
+//     指を離して止まったとき、見えている幅が段の幅の0.7〜1.6倍なら、いちばん近い段が画面の中央に来るよう横だけ合わせる。縦は動かさない。
+//     段から大きく外れている（段の幅の4割より遠い）ときは、段の間を移動中とみて合わせない
 
 export const COL_W = 400;        // 段の幅（読める倍率でスマホの画面幅に合わせる。見本 v3 の値）
 export const COL_GAP = 60;
@@ -135,6 +138,17 @@ p.q{padding-left:1em}
 ${lock}
 ${body}
 </div>
+<script>
+(function(){var vv=window.visualViewport;if(!vv)return;var W=${COL_W},cols=[].slice.call(document.querySelectorAll('.col')),t=0,touch=0;
+function sched(){clearTimeout(t);t=setTimeout(snap,240);}
+function snap(){if(touch)return;var w=vv.width;if(w>W*1.6||w<W*0.7)return;var cx=vv.pageLeft+w/2,cy=vv.pageTop+vv.height/2,best=null,bd=1e9;
+cols.forEach(function(c){var r=c.getBoundingClientRect(),l=r.left+window.scrollX,tp=r.top+window.scrollY;if(cy<tp-200||cy>tp+r.height+200)return;var d=Math.abs(l+r.width/2-cx);if(d<bd){bd=d;best={l:l,w:r.width};}});
+if(!best||bd>w*0.4)return;var dx=best.l-(w-best.w)/2-vv.pageLeft;if(Math.abs(dx)<2)return;window.scrollBy({left:dx,top:0,behavior:'smooth'});}
+document.addEventListener('touchstart',function(e){touch=e.touches.length;},{passive:true});
+document.addEventListener('touchend',function(e){touch=e.touches.length;sched();},{passive:true});
+document.addEventListener('touchcancel',function(){touch=0;sched();},{passive:true});
+vv.addEventListener('resize',sched);vv.addEventListener('scroll',sched);})();
+</script>
 ${unlocked ? '' : `<script>
 (function(){var f=document.getElementById('key'),i=document.getElementById('kc'),m=document.getElementById('km');
 f.addEventListener('submit',function(e){e.preventDefault();var c=i.value.replace(/[^0-9]/g,'');if(c.length!==4){m.textContent='4桁';return;}

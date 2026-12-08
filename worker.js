@@ -1,4 +1,4 @@
-// ホワイトペーパー（wpboatkeirin.tokyo） worker.js 第13版（2026-12-08）  ※第13版：X 配信用サムネイル（thumb.js。/og/ページID/YYYYMMDD.png）、開催ページに og:image、robots.txt で X のカード取得だけ許可  ※第12版：/api/collector/…（GitHub Actions で読んだボートの前日予想 PDF のコメントの受け取り。収集用トークン）  ※第11版：買い目の記録・結果照合・累積の集計（bets.js。/api/hook/bets、管理画面の買い目と成績）  ※第10版：ボートの選手コメント（boat-comments.js。各場サイトから）  ※第9版：リトルが取りに来る置き場（little.js。/api/little/…、リトル用トークン）。競輪の選手コメントの取得（keirin-fetch.js 第3版）  ※第8版：天気の加筆（weather.js）。記事に加筆の行（wp_article_lines）  ※第7版：競輪の取得（keirin-fetch.js）を定期実行に、管理画面の「取得」に競輪の状況  ※第6版：競輪の開催名から場名とグレードの重なりを除く（冠の無い開催は開催名なし）  ※第5版：対象開催の自動選定（select.js）。選んだ開催は下書きでページを作り、コードも発行  ※第4版：ホーム画面に追加したときのアイコン・ファビコン（public/ に置き、静的アセットとして配信）  ※第3版：ボートの公式ダウンロードの取得（boat-fetch.js）を定期実行に。管理画面に取得の状況  ※第2版：ホームに小さくロゴ（文字で再現）
+// ホワイトペーパー（wpboatkeirin.tokyo） worker.js 第14版（2026-12-08）  ※第14版：自動公開の切り替え（設定 auto_publish。オンなら自動選定で作ったページをすぐ公開）  ※第13版：X 配信用サムネイル（thumb.js。/og/ページID/YYYYMMDD.png）、開催ページに og:image、robots.txt で X のカード取得だけ許可  ※第12版：/api/collector/…（GitHub Actions で読んだボートの前日予想 PDF のコメントの受け取り。収集用トークン）  ※第11版：買い目の記録・結果照合・累積の集計（bets.js。/api/hook/bets、管理画面の買い目と成績）  ※第10版：ボートの選手コメント（boat-comments.js。各場サイトから）  ※第9版：リトルが取りに来る置き場（little.js。/api/little/…、リトル用トークン）。競輪の選手コメントの取得（keirin-fetch.js 第3版）  ※第8版：天気の加筆（weather.js）。記事に加筆の行（wp_article_lines）  ※第7版：競輪の取得（keirin-fetch.js）を定期実行に、管理画面の「取得」に競輪の状況  ※第6版：競輪の開催名から場名とグレードの重なりを除く（冠の無い開催は開催名なし）  ※第5版：対象開催の自動選定（select.js）。選んだ開催は下書きでページを作り、コードも発行  ※第4版：ホーム画面に追加したときのアイコン・ファビコン（public/ に置き、静的アセットとして配信）  ※第3版：ボートの公式ダウンロードの取得（boat-fetch.js）を定期実行に。管理画面に取得の状況  ※第2版：ホームに小さくロゴ（文字で再現）
 // 構成：GitHub のリポジトリ直下に全ファイルを置き、main への push で自動デプロイ（Workers Builds）。
 //   アイコン類（public/ の中）だけは静的アセットとして配信し、それ以外のアドレスはすべてこのファイルが受け取る。
 //     /p/ページID           … 開催ページ（表のページ）。一般ユーザーが入れるのはここだけ
@@ -430,6 +430,9 @@ async function adminRoute(request, env, url, p, method) {
   if (method === 'POST' && p === 'select') {
     const b = await readBody(request);
     if (b && typeof b.off === 'boolean') await setSetting(env, 'auto_select_off', b.off ? '1' : '0');
+    if (b && typeof b.auto_publish === 'boolean') await setSetting(env, 'auto_publish', b.auto_publish ? '1' : '0');
+    // 今ある自動の下書き（終了前）をまとめて公開
+    if (b && b.publish_drafts === true) await env.DB.prepare("UPDATE wp_pages SET status = 'open', published_at = COALESCE(published_at, ?) WHERE origin = 'auto' AND status = 'draft' AND end_date >= ?").bind(now(), jstDate()).run();
     await adminLog(env, 'select_setting', null, b);
     if (b && b.run === true) return json({ ok: true, result: await selectTick(env, (pick) => autoCreatePage(env, pick), true) });
     return json({ ok: true });
@@ -510,6 +513,9 @@ async function autoCreatePage(env, pick) {
   if (days < 1 || days > 7) throw new Error('invalid_days ' + pick.venue_name);
   const id = await insertPage(env, pick, 'auto');
   await issueCode(env, await loadPage(env, id), null, false);
+  // 第14版：自動公開がオンなら、作ったページをすぐ公開する（オフなら下書きで止める）
+  const pub = await getSetting(env, 'auto_publish');
+  if (pub === '1') await env.DB.prepare("UPDATE wp_pages SET status = 'open', published_at = ? WHERE id = ? AND status = 'draft'").bind(now(), id).run();
   return id;
 }
 
