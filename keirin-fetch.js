@@ -1,4 +1,4 @@
-// ホワイトペーパー keirin-fetch.js 第9版（2026-12-09）  ※第9版：出走表に records（選手ごとの成績。競走得点はここにあるとみる）も頼み、選手ごとに生データへ入れる。調べの不具合（空の配列で止まる）を直し、records の中身の項目名を記録  ※第8版：競走得点のありかを探す一時の調べ（scoreProbe）  ※第7版：出走表の生データを 20000 字まで保存  ※第6版：払戻・着順の読み方を関数に分けた（過去結果 hist.js と共用。動きは同じ）  ※第5版：締切前のオッズ（60・30・10・3分前の4回。3連単・3連複・2車単・2車複・ワイド）  ※第4版：払戻に2車複（quinella）・ワイド（quinellaPlace）を追加（項目名は Brain の WT_RESULT_FIELDS と同じ）  ※第3版：選手コメント（前検日・レース後）の取得  ※第2版：開催コード探しの失敗を記録、今すぐ取得では1時間の待ちを飛ばす、対象の開催を状況に出す
+// ホワイトペーパー keirin-fetch.js 第10版（2026-12-09）  ※第10版：取得の失敗の記録は2時間で消す・管理画面には直近2時間だけ。競走得点のありかの調べは止めた  ※旧：第9版（2026-12-09）  ※第9版：出走表に records（選手ごとの成績。競走得点はここにあるとみる）も頼み、選手ごとに生データへ入れる。調べの不具合（空の配列で止まる）を直し、records の中身の項目名を記録  ※第8版：競走得点のありかを探す一時の調べ（scoreProbe）  ※第7版：出走表の生データを 20000 字まで保存  ※第6版：払戻・着順の読み方を関数に分けた（過去結果 hist.js と共用。動きは同じ）  ※第5版：締切前のオッズ（60・30・10・3分前の4回。3連単・3連複・2車単・2車複・ワイド）  ※第4版：払戻に2車複（quinella）・ワイド（quinellaPlace）を追加（項目名は Brain の WT_RESULT_FIELDS と同じ）  ※第3版：選手コメント（前検日・レース後）の取得  ※第2版：開催コード探しの失敗を記録、今すぐ取得では1時間の待ちを飛ばす、対象の開催を状況に出す
 // 競輪の取得（WinTicket）。対象は開催ページのある開催だけ。AI は使わない。取り方は BattleBank と同じ（Worker は東京配置）。
 //   ・開催の JSON（cups/{開催コード}）：日程（schedules）とレース一覧（races）→ keirin_races。1開催1時間に1回
 //   ・出走表（fields=race,entries,players）と並び予想（fields=linePrediction）：当日・翌日のレース。発走前に2時間ごと取り直す
@@ -413,7 +413,7 @@ export async function keirinTick(env, force) {
   await refreshCards(env, budget);
   await refreshComments(env, { n: COMMENT_REQ, force: !!force });
   await refreshOdds(env, { n: 4, force: !!force });
-  if (Math.random() < 0.01) await env.DB.prepare('DELETE FROM keirin_fetch_log WHERE at < ?').bind(now() - 14 * 86400).run();
+  if (Math.random() < 0.1) await env.DB.prepare('DELETE FROM keirin_fetch_log WHERE at < ?').bind(now() - 2 * 3600).run();   // 第10版：2時間より前の失敗は消す（ボンバイエ指示）
 }
 
 export async function keirinStatus(env) {
@@ -425,7 +425,7 @@ export async function keirinStatus(env) {
      FROM keirin_races r LEFT JOIN keirin_results x ON x.race_date = r.race_date AND x.venue_id = r.venue_id AND x.race_no = r.race_no
      WHERE r.race_date >= ? GROUP BY r.race_date, r.venue_id ORDER BY r.race_date, r.venue_id`
   ).bind(addDays(today, -2)).all()).results;
-  const errors = (await env.DB.prepare('SELECT at, url, status, error FROM keirin_fetch_log ORDER BY id DESC LIMIT 10').all()).results;
+  const errors = (await env.DB.prepare('SELECT at, url, status, error FROM keirin_fetch_log WHERE at >= ? ORDER BY id DESC LIMIT 50').bind(now() - 2 * 3600).all()).results;
   const comments = (await env.DB.prepare(
     'SELECT race_date, venue_id, kind, COUNT(*) AS races, SUM(complete) AS complete, SUM(got) AS got, SUM(want) AS want FROM keirin_comment_state WHERE race_date >= ? GROUP BY race_date, venue_id, kind ORDER BY race_date, venue_id'
   ).bind(addDays(today, -2)).all()).results;

@@ -46,6 +46,8 @@ pre.copy{white-space:pre-wrap;word-break:break-all;background:#f7f7f5;border:1px
 .err{color:#b00020;font-size:13px;margin-top:6px}
 .ok{color:#126b2c;font-size:13px;margin-top:6px}
 /* 表は画面の幅に収め、はみ出す分は表の中を指で横に送って見る */
+div.sbox{max-height:118px;overflow-y:auto;-webkit-overflow-scrolling:touch;border:1px solid #e2e2e2;border-radius:6px;margin:4px 0}
+div.sbox table{margin:0}
 table{border-collapse:collapse;font-size:13px;display:block;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
 td,th{border-bottom:1px solid #eee;padding:4px 8px;text-align:left;white-space:nowrap;overflow-wrap:normal}
 table tbody,table thead{width:100%}
@@ -430,20 +432,8 @@ function boatView() {
     var KN = { B: '番組表', K: '競走成績', F: '期別成績' };
     var c = document.createElement('div'); c.className = 'card';
     var jst = function (t) { return t ? new Date((t + 9 * 3600) * 1000).toISOString().slice(5, 16).replace('T', ' ') : '—'; };
-    c.innerHTML = '<h2>ボート公式ダウンロード</h2>' + (j.off ? '<div class="err">停止中</div>' : '') +
-      '<table><tr><th>種類</th><th>済</th><th>待ち</th><th>失敗</th><th>無し</th></tr>' + ['B', 'K', 'F'].map(function (k) { var s = st[k] || {}; return '<tr><td>' + KN[k] + '</td><td>' + (s.done || 0) + '</td><td>' + (s.pending || 0) + '</td><td>' + (s.error || 0) + '</td><td>' + (s.missing || 0) + '</td></tr>'; }).join('') + '</table>' +
-      '<h3>DB</h3><div class="muted">レース ' + j.counts.races + '／出走 ' + j.counts.entries + '／結果 ' + j.counts.results + '／払戻 ' + j.counts.payouts + '／選手 ' + j.counts.racers + '／いちばん古い結果 ' + (j.counts.oldest || '—') + '</div>' +
-      '<h3>最近の日（初めて取れた時刻＝公開時刻の目安）</h3><table><tr><th>日</th><th>種類</th><th>状態</th><th>初取得</th><th>レース</th><th>読めない行</th></tr>' +
-      j.recent.map(function (x) { return '<tr><td>' + x.target.slice(5) + '</td><td>' + KN[x.kind] + '</td><td>' + x.status + (x.http_status ? '（' + x.http_status + '）' : '') + '</td><td>' + jst(x.first_seen_at) + '</td><td>' + (x.races == null ? '' : x.races) + '</td><td>' + (x.parse_errors == null ? '' : x.parse_errors) + '</td></tr>'; }).join('') + '</table>' +
-      (j.errors.length ? '<h3>失敗</h3><table>' + j.errors.map(function (x) { return '<tr><td>' + x.target + '</td><td>' + KN[x.kind] + '</td><td>' + (x.http_status || '') + '</td><td>' + E(x.last_error) + '</td><td>' + x.retry_count + '回</td></tr>'; }).join('') + '</table>' : '') +
-      (j.parse_errors.length ? '<h3>読めない行のある日</h3><table>' + j.parse_errors.map(function (x) { return '<tr><td>' + x.target + '</td><td>' + KN[x.kind] + '</td><td>' + x.n + '</td></tr>'; }).join('') + '</table>' : '') +
-      '<h3>選手コメント（各場サイト）</h3><table><tr><th>日</th><th>場</th><th>出どころ</th><th>見たページ</th><th>件数</th><th>最終</th></tr>' + ((j.comments || []).map(function (x) { return '<tr><td>' + x.race_date.slice(5) + '</td><td>' + E(x.jcd) + '</td><td>' + E(x.src) + '</td><td>' + x.pages + '</td><td>' + x.got + '</td><td>' + jst(x.last) + '</td></tr>'; }).join('') || '<tr><td colspan="6" class="muted">なし</td></tr>') + '</table>';
-    var b1 = document.createElement('button'); b1.className = 's'; b1.textContent = j.off ? '取得を再開' : '取得を止める';
-    b1.onclick = function () { api('boat', { method: 'POST', body: { off: !j.off } }).then(boatView); };
-    var b2 = document.createElement('button'); b2.className = 's'; b2.textContent = '失敗をすぐやり直す';
-    b2.onclick = function () { api('boat', { method: 'POST', body: { retry: true } }).then(boatView); };
-    c.appendChild(b1); c.appendChild(b2);
-    var cp = document.createElement('div'); cp.style.marginTop = '10px';
+    c.innerHTML = '<h2>選手コメントの掲載</h2>';   // 2026-12-09 ボンバイエ：ボート公式ダウンロードの枠は不要
+    var cp = document.createElement('div');
     cp.innerHTML = '<div>選手コメントのページへの掲載（競輪・ボート、発走90分前に自動）：<b>' + (j.comment_post_off ? '止めている' : '載せている') + '</b></div>';
     var b5 = document.createElement('button'); b5.className = 's'; b5.textContent = j.comment_post_off ? '載せるのを再開' : '載せるのを止める';
     b5.onclick = function () { if (!confirm(b5.textContent + '？')) return; api('boat', { method: 'POST', body: { comment_post_off: !j.comment_post_off } }).then(boatView); };
@@ -454,13 +444,10 @@ function boatView() {
       $('#km2').outerHTML = '<div id="km2"><h3>対象（ページのある開催）</h3><div class="muted">' + (r.targets.map(function (x) { return E(x.venue_name + '（' + (x.venue_code || '場ID なし') + '）' + x.start_date.slice(5) + '〜' + x.end_date.slice(5)); }).join('／') || 'なし') + '</div><h3>開催</h3><table>' + (r.cups.map(function (x) { return '<tr><td>' + E(x.venue_id) + '</td><td>' + E(x.name || '') + '</td><td>' + x.start_date.slice(5) + '〜' + x.end_date.slice(5) + '</td><td>' + jst(x.fetched_at) + '</td></tr>'; }).join('') || '<tr><td class="muted">なし</td></tr>') + '</table>' +
         '<h3>レース（出走表・結果）</h3><table><tr><th>日</th><th>場</th><th>R</th><th>出走表</th><th>結果</th></tr>' + (r.races.map(function (x) { return '<tr><td>' + x.race_date.slice(5) + '</td><td>' + E(x.venue_id) + '</td><td>' + x.races + '</td><td>' + x.cards + '</td><td>' + x.results + '</td></tr>'; }).join('') || '<tr><td colspan="5" class="muted">なし</td></tr>') + '</table>' +
         '<h3>選手コメント</h3><table><tr><th>日</th><th>場</th><th>種類</th><th>R</th><th>そろった</th><th>人</th></tr>' + ((r.comments || []).map(function (x) { return '<tr><td>' + x.race_date.slice(5) + '</td><td>' + E(x.venue_id) + '</td><td>' + (x.kind === 'inspection' ? '前検日' : 'レース後') + '</td><td>' + x.races + '</td><td>' + x.complete + '</td><td>' + x.got + '/' + x.want + '</td></tr>'; }).join('') || '<tr><td colspan="6" class="muted">なし</td></tr>') + '</table>' +
-        (r.score ? '<h3>競走得点の項目（出場選手の表示に使う）</h3><div class="muted">' + E(r.score.race_date + ' ' + r.score.venue_id + ' ' + r.score.race_no + 'R ' + r.score.car_no + '番 ' + (r.score.name || '')) + '：' + (r.score.fixed ? '使う項目：' + E(r.score.fixed) : '使う項目：未選択') + '</div><div>' + (Object.keys(r.score.candidates).map(function (k) { return '<button class="s sk" data-k="' + E(k) + '">' + E(k) + '＝' + r.score.candidates[k] + '</button>'; }).join('') || '<span class="muted">候補なし</span>') + '</div><div class="muted">WinTicket のその選手の競走得点と同じ数字の項目を押す</div>' : '') +
-        (r.probe ? '<h3>競走得点のありかの調べ（' + E(r.probe.race) + '）</h3><pre class="copy">' + E(JSON.stringify(r.probe, null, 1)) + '</pre>' : '') +
-        (r.errors.length ? '<h3>取得の失敗（新しい順）</h3><table>' + r.errors.map(function (x) { return '<tr><td>' + jst(x.at) + '</td><td>' + (x.status || '') + '</td><td>' + E(x.url) + '</td><td>' + E(x.error || '') + '</td></tr>'; }).join('') + '</table>' : '') + '</div>';
+        (r.errors.length ? '<h3>取得の失敗（直近2時間・新しい順）</h3><div class="sbox"><table>' + r.errors.map(function (x) { return '<tr><td>' + jst(x.at) + '</td><td>' + (x.status || '') + '</td><td>' + E(x.url) + '</td><td>' + E(x.error || '') + '</td></tr>'; }).join('') + '</table></div>' : '') + '</div>';
     };
     api('keirin').then(function (r) {
       showK(r);
-      document.querySelectorAll('#km2 .sk').forEach(function (b) { b.onclick = function () { if (!confirm(b.dataset.k + ' を競走得点として使う？')) return; api('keirin/score-key', { method: 'POST', body: { key: b.dataset.k } }).then(function () { boatView(); }); }; });
     });
     var kb = document.createElement('button'); kb.className = 's'; kb.textContent = '競輪を今すぐ取得';
     kb.onclick = function () { kb.textContent = '取得中…'; api('keirin', { method: 'POST', body: { run: true } }).then(function (r) { showK(r); kb.textContent = '競輪を今すぐ取得'; }); };
@@ -531,9 +518,9 @@ function histCard(main) {
       '<h3>DB</h3><table><tr><th>出どころ</th><th>状態</th><th>レース</th><th>期間</th><th>2車複あり</th></tr>' + (r.by_src.map(function (x) { return '<tr><td>' + (SRC[x.src] || x.src) + '</td><td>' + E(x.status || '') + '</td><td>' + x.n + '</td><td>' + x.min_d + '〜' + x.max_d + '</td><td>' + (x.quin || 0) + '</td></tr>'; }).join('') || '<tr><td colspan="5" class="muted">なし</td></tr>') + '</table>' +
       '<h3>開催探し</h3><div class="muted">場ごとに ' + (cur.min_d || '—') + '〜' + (cur.max_d || '—') + ' まで見た（' + (cur.venues || 0) + '場、失敗中 ' + (cur.failing || 0) + '）。見つけた開催 ' + (cups.n || 0) + '（' + (cups.min_d || '—') + '〜' + (cups.max_d || '—') + '）</div>' +
       '<h3>レースの取得</h3><div class="muted">' + (r.by_state.map(function (x) { return (ST[x.state] || x.state) + ' ' + x.n; }).join('／') || 'まだなし') + '</div>' +
-      '<h3>月ごと</h3><table><tr><th>月</th><th>CSV</th><th>WinTicket</th></tr>' + r.months.map(function (x) { return '<tr><td>' + x.ym + '</td><td>' + x.csv + '</td><td>' + x.wt + '</td></tr>'; }).join('') + '</table>' +
+      '<h3>月ごと</h3><div class="sbox"><table><tr><th>月</th><th>CSV</th><th>WinTicket</th></tr>' + r.months.map(function (x) { return '<tr><td>' + x.ym + '</td><td>' + x.csv + '</td><td>' + x.wt + '</td></tr>'; }).join('') + '</table></div>' +
       (r.probe_errors.length ? '<h3>開催探しの失敗</h3><table>' + r.probe_errors.map(function (x) { return '<tr><td>' + x.venue_id + '</td><td>' + x.next_date + '</td><td>' + x.tries + '回</td><td>' + E(x.err || '') + '</td></tr>'; }).join('') + '</table>' : '') +
-      (r.race_errors.length ? '<h3>レースの失敗（新しい順）</h3><table>' + r.race_errors.map(function (x) { return '<tr><td>' + x.race_date + '</td><td>' + x.venue_id + '</td><td>' + x.race_no + 'R</td><td>' + (ST[x.state] || x.state) + '</td><td>' + x.tries + '回</td><td>' + E(x.err || '') + '</td></tr>'; }).join('') + '</table>' : '') +
+      (r.race_errors.length ? '<h3>レースの失敗（新しい順）</h3><div class="sbox"><table>' + r.race_errors.map(function (x) { return '<tr><td>' + x.race_date + '</td><td>' + x.venue_id + '</td><td>' + x.race_no + 'R</td><td>' + (ST[x.state] || x.state) + '</td><td>' + x.tries + '回</td><td>' + E(x.err || '') + '</td></tr>'; }).join('') + '</table></div>' : '') +
       (r.skips.length ? '<h3>飛ばした日</h3><table>' + r.skips.map(function (x) { return '<tr><td>' + x.venue_id + '</td><td>' + x.date + '</td><td>' + (x.status || '') + '</td><td>' + E(x.err || '') + '</td></tr>'; }).join('') + '</table>' : '') +
       (r.sample.length ? '<h3>最近取った行の大きさ</h3><div class="muted">' + r.sample.map(function (x) { return x.race_date + ' ' + x.venue_id + ' ' + x.race_no + 'R 車 ' + x.cars_len + '字・生 ' + x.raw_len + '字'; }).join('／') + '</div>' : '') + '</div>';
   };
