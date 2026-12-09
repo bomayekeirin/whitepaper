@@ -249,7 +249,7 @@ function pageView(id) {
     fr.appendChild(fb); c1.appendChild(fr);
     // 前の形で届いた考察を、右の「考察と買い目」の列に出る形にそろえる
     var nb = document.createElement('button'); nb.className = 's'; nb.textContent = '考察を新しい形にそろえる';
-    nb.onclick = function () { if (!confirm('リトルの記事のうち、見出しに「○R」を含む考察を「考察と買い目」の列に移します。よいですか？')) return; api('pages/' + id + '/normalize-race', { method: 'POST', body: {} }).then(function (r) { alert(r.changed + '本をそろえました'); pageView(id); }); };
+    nb.onclick = function () { if (!confirm('リトルの記事のうち、見出しに「○R」を含む考察を「考察と買い目」の列に移します。よいですか？')) return; api('pages/' + id + '/normalize-race', { method: 'POST', body: {} }).then(function (r) { alert(r.changed + '本をそろえました（もとからそろっている考察 ' + r.already + '本）' + (r.skipped && r.skipped.length ? '\n\n見出しからレースが読めなかったリトルの記事：\n' + r.skipped.slice(0, 20).join('\n') : '')); pageView(id); }); };
     c1.appendChild(nb);
     main.appendChild(c1);
 
