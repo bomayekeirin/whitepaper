@@ -1,4 +1,4 @@
-// ホワイトペーパー page.js 第11版（2026-12-09）  ※第11版：前の版で作ったコメント記事の見出し（「選手コメント（前検日）」など）も新しい呼び方で出す  ※第10版：出場選手を3列に（得点の高い順に左上から下へ、次の列へ）  ※第9版：コンテンツの大見出し（バンク情報・出場選手・選手コメントなど）はいつも出し、大見出しだけ下線。選手コメントは大見出し「前検日選手コメント」等の下にレースごとの「1R」。競走得点の小数点以下をさらに小さく  ※第8版：バンク情報の下に「出場選手」（級ごとの中見出し、名前の右に競走得点を小さく、2列で縦に並べる）  ※第7版：冒頭に場の基本情報（バンク情報／水面情報。開くたびにその時点の値で作り、保存しない。ボンバイエ指示の統一事項）  ※第6版：①車番と選手名を少し太く（500。選手コメントの行は自動、ほかの記事は［太］…［／太］）②文字量が多いときは、開いた直後の引きを強くし、紙の周りの白い余白も見えるようにする（ボンバイエ指示）  ※第5版：ズームの吸着（読める倍率の近くで指を離すと、近い段が画面の中央に収まるよう横位置を合わせる）  ※第4版：書体を Noto Sans Mono（英数字）＋Noto Sans JP（日本語）に（「Noto Sans Mono JP」は配布されておらず読み込めていなかった）。og:image  ※第3版：加筆の行（行ごとに加筆時刻）  ※第2版：アイコンの指定
+// ホワイトペーパー page.js 第12版（2026-12-09）  ※第12版：記録した買い目（wp_bets）を日ごとの「買い目」として出す（解除前は黒塗り。中身は HTML に入れない）  ※第11版：前の版で作ったコメント記事の見出し（「選手コメント（前検日）」など）も新しい呼び方で出す  ※第10版：出場選手を3列に（得点の高い順に左上から下へ、次の列へ）  ※第9版：コンテンツの大見出し（バンク情報・出場選手・選手コメントなど）はいつも出し、大見出しだけ下線。選手コメントは大見出し「前検日選手コメント」等の下にレースごとの「1R」。競走得点の小数点以下をさらに小さく  ※第8版：バンク情報の下に「出場選手」（級ごとの中見出し、名前の右に競走得点を小さく、2列で縦に並べる）  ※第7版：冒頭に場の基本情報（バンク情報／水面情報。開くたびにその時点の値で作り、保存しない。ボンバイエ指示の統一事項）  ※第6版：①車番と選手名を少し太く（500。選手コメントの行は自動、ほかの記事は［太］…［／太］）②文字量が多いときは、開いた直後の引きを強くし、紙の周りの白い余白も見えるようにする（ボンバイエ指示）  ※第5版：ズームの吸着（読める倍率の近くで指を離すと、近い段が画面の中央に収まるよう横位置を合わせる）  ※第4版：書体を Noto Sans Mono（英数字）＋Noto Sans JP（日本語）に（「Noto Sans Mono JP」は配布されておらず読み込めていなかった）。og:image  ※第3版：加筆の行（行ごとに加筆時刻）  ※第2版：アイコンの指定
 // 開催ページ（表のページ）の HTML を作る。白背景・文字だけ・等幅。
 //   ・黒塗りの中身は、解除されていない人には HTML に入れない（長さだけ合わせた伏せ字を置く）
 //   ・ページの変更は加筆だけ。記事ごとに、公開後に足したものは「H:MM（加筆済み）」を付ける
@@ -108,7 +108,10 @@ export function renderPage(p) {
   // 第8版：出場選手（高さの見積もり用に、行の数だけの本文を持たせる）
   if (p.players) head.push({ id: 'p0', day_no: 0, kind: 'players', title: p.players.title, groups: p.players.groups, created_at: 0,
     body: p.players.groups.map((g) => [g.label, ...Array(Math.ceil(g.items.length / 3)).fill('x')].join('\n')).join('\n\n') });
-  const all = [...head, ...articles];
+  // 第12版：日ごとの買い目（その日の記事の後ろ）
+  const betArts = (p.bets || []).map((d) => ({ id: 'b' + d.day_no, day_no: d.day_no, kind: 'bets', title: '買い目', races: d.races, created_at: 0,
+    body: d.races.map((r) => r.race_no + 'R ' + r.text).join('\n') }));
+  const all = [...head, ...articles, ...betArts];
   const { rows, width, height } = layout(all, page.days, lines);
   // 第6版：開いた直後の見え方。中身が縦に長いときは、紙（キャンバス）全体が縦長の画面に収まるまで引き、周りに白い余白を残す
   //   画面の縦横比はスマホの縦持ち（およそ 9:19.5）を目安に、紙の高さの 0.55 倍を表示の幅にする。少なくとも紙の幅の 1.12 倍（左右に白を残す）
@@ -119,6 +122,10 @@ export function renderPage(p) {
   const scoreHtml = (v) => { const [i, d] = Number(v).toFixed(2).split('.'); return `<span class="sc">（${i}<span class="sd">.${d}</span>）</span>`; };
   const H2 = (t, added = '') => `<h2><span class="u">${numWrap(esc(t))}</span>${added}</h2>`;
   const art = (a, prev) => {
+    if (a.kind === 'bets') {
+      const red = (t) => '<span class="redact">' + '&nbsp;'.repeat(Math.max(4, [...t].reduce((n, ch) => n + (/[ -~]/.test(ch) ? 1 : 2), 0))) + '</span>';
+      return `<article id="ab${a.day_no}">${H2(a.title)}<p>${a.races.map((r) => `<span class="n">${r.race_no}R</span>　${unlocked ? numWrap(esc(r.text)) : red(r.text)}`).join('<br>')}</p></article>`;
+    }
     if (a.kind === 'players') {
       return `<article id="ap0">${H2(a.title)}${a.groups.map((g) => `<h3>${esc(g.label)}</h3><ul class="pl">${g.items.map((x) => `<li><b class="b">${esc(x.name)}</b>${x.score != null ? scoreHtml(x.score) : ''}</li>`).join('')}</ul>`).join('')}</article>`;
     }
