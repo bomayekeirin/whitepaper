@@ -1,4 +1,4 @@
-// ホワイトペーパー keirin-fetch.js 第8版（2026-12-09）  ※第8版：競走得点のありかを探す一時の調べ（scoreProbe）  ※第7版：出走表の生データを 20000 字まで保存  ※第6版：払戻・着順の読み方を関数に分けた（過去結果 hist.js と共用。動きは同じ）  ※第5版：締切前のオッズ（60・30・10・3分前の4回。3連単・3連複・2車単・2車複・ワイド）  ※第4版：払戻に2車複（quinella）・ワイド（quinellaPlace）を追加（項目名は Brain の WT_RESULT_FIELDS と同じ）  ※第3版：選手コメント（前検日・レース後）の取得  ※第2版：開催コード探しの失敗を記録、今すぐ取得では1時間の待ちを飛ばす、対象の開催を状況に出す
+// ホワイトペーパー keirin-fetch.js 第9版（2026-12-09）  ※第9版：出走表に records（選手ごとの成績。競走得点はここにあるとみる）も頼み、選手ごとに生データへ入れる。調べの不具合（空の配列で止まる）を直し、records の中身の項目名を記録  ※第8版：競走得点のありかを探す一時の調べ（scoreProbe）  ※第7版：出走表の生データを 20000 字まで保存  ※第6版：払戻・着順の読み方を関数に分けた（過去結果 hist.js と共用。動きは同じ）  ※第5版：締切前のオッズ（60・30・10・3分前の4回。3連単・3連複・2車単・2車複・ワイド）  ※第4版：払戻に2車複（quinella）・ワイド（quinellaPlace）を追加（項目名は Brain の WT_RESULT_FIELDS と同じ）  ※第3版：選手コメント（前検日・レース後）の取得  ※第2版：開催コード探しの失敗を記録、今すぐ取得では1時間の待ちを飛ばす、対象の開催を状況に出す
 // 競輪の取得（WinTicket）。対象は開催ページのある開催だけ。AI は使わない。取り方は BattleBank と同じ（Worker は東京配置）。
 //   ・開催の JSON（cups/{開催コード}）：日程（schedules）とレース一覧（races）→ keirin_races。1開催1時間に1回
 //   ・出走表（fields=race,entries,players）と並び予想（fields=linePrediction）：当日・翌日のレース。発走前に2時間ごと取り直す
@@ -158,10 +158,12 @@ async function refreshCards(env, budget) {
   ).bind(today, addDays(today, 1), t, t - CARD_GAP).all()).results;
   for (const r of due) {
     if (budget.n < 2) break;
-    const c = await getJson(env, raceUrl(r, 'race,entries,players'), budget);
+    const c = await getJson(env, raceUrl(r, 'race,entries,players,records'), budget);
     if (!c.ok) continue;
     const j = c.j;
     const players = new Map((j.players || []).map((pl) => [pl.id, pl]));
+    // 第9版：records は選手ごとの成績（2026-12-09 の調べで応答に records の欄があると確認）。playerId か id で選手に結ぶ
+    const recOf = (pid) => (j.records || []).find((x) => x && (x.playerId === pid || x.id === pid)) || null;
     const stmts = [env.DB.prepare('DELETE FROM keirin_entries WHERE race_date = ? AND venue_id = ? AND race_no = ?').bind(r.race_date, r.venue_id, r.race_no)];
     for (const e of j.entries || []) {
       if (!Number.isInteger(e.number)) continue;
@@ -169,7 +171,7 @@ async function refreshCards(env, budget) {
       stmts.push(env.DB.prepare('INSERT INTO keirin_entries (race_date, venue_id, race_no, car_no, player_id, name, prefecture, term, class, grp, absent, raw) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
         .bind(r.race_date, r.venue_id, r.race_no, e.number, e.playerId == null ? null : String(e.playerId), typeof pl.name === 'string' ? pl.name : null,
           typeof pl.prefecture === 'string' ? pl.prefecture : null, Number.isInteger(pl.term) ? pl.term : null, Number.isInteger(pl.class) ? pl.class : null,
-          Number.isInteger(pl.group) ? pl.group : null, e.absent ? 1 : 0, JSON.stringify({ entry: e, player: pl }).slice(0, 20000)));      // 第7版：4000字で切ると JSON が壊れ、競走得点などを読めないため 20000 字に
+          Number.isInteger(pl.group) ? pl.group : null, e.absent ? 1 : 0, JSON.stringify({ entry: e, player: pl, record: recOf(e.playerId) }).slice(0, 20000)));      // 第7版：4000字で切ると JSON が壊れ、競走得点などを読めないため 20000 字に
     }
     if (j.race) stmts.push(env.DB.prepare('UPDATE keirin_races SET race_json = ?, cancel = ?, status = ? WHERE race_date = ? AND venue_id = ? AND race_no = ?')
       .bind(JSON.stringify(j.race).slice(0, 4000), j.race.cancel ? 1 : 0, Number.isFinite(j.race.status) ? j.race.status : null, r.race_date, r.venue_id, r.race_no));
@@ -436,11 +438,15 @@ export async function keirinStatus(env) {
 // 第8版：競走得点のありかを探す一時の調べ（2026-12-09）。出走表の entries・players には得点が無かった（本番の高知で確認）。
 //   ① API に別の項目名を頼んでみる（records など。返った状態と項目名だけ記録）② 出走表ページの HTML で「競走得点」の近くを切り出す
 //   1時間に1回、ページのある開催の当日・翌日の1レースで。結果は wp_settings の wt_probe（管理画面「取得」に出す）
-const PROBE_FIELDS = ['records', 'playerRecords', 'stats', 'racerStats', 'recentRecords', 'entryRecords', 'scores'];
+const PROBE_FIELDS = ['records'];      // 第9版：records だけ（ほかの名前は応答の欄が同じで中身なし）
 export async function scoreProbe(env) {
   const t = Math.floor(Date.now() / 1000);
   const last = await env.DB.prepare("SELECT value FROM wp_settings WHERE name = 'wt_probe_at'").first();
-  if (last && Number(last.value) > t - 3600) return;
+  const ver = await env.DB.prepare("SELECT value FROM wp_settings WHERE name = 'wt_probe_v'").first();
+  if (last && Number(last.value) > t - 3600 && ver && ver.value === '2') return;
+  await env.DB.prepare("INSERT OR REPLACE INTO wp_settings (name, value) VALUES ('wt_probe_v', '2')").run();
+  // 第9版：出走表を records つきで取り直す（当日以降のレースの取得時刻を消す。1回だけ）
+  await env.DB.prepare("UPDATE keirin_races SET card_at = NULL WHERE race_date >= ?").bind(new Date((t + 9 * 3600) * 1000).toISOString().slice(0, 10)).run();
   await env.DB.prepare("INSERT OR REPLACE INTO wp_settings (name, value) VALUES ('wt_probe_at', ?)").bind(String(t)).run();
   const r = await env.DB.prepare("SELECT * FROM keirin_races WHERE card_at IS NOT NULL ORDER BY race_date DESC, race_no LIMIT 1").first();
   if (!r) return;
@@ -448,10 +454,12 @@ export async function scoreProbe(env) {
   const keysOf = (x) => (x && typeof x === 'object' ? Object.keys(Array.isArray(x) ? (x[0] || {}) : x).slice(0, 40) : typeof x);
   for (const f of PROBE_FIELDS) {
     try {
-      const res = await fetch(raceUrl(r, f), { signal: AbortSignal.timeout(10000), headers: { 'User-Agent': 'Mozilla/5.0' } });
+      const res = await fetch(raceUrl(r, 'entries,players,' + f), { signal: AbortSignal.timeout(10000), headers: { 'User-Agent': 'Mozilla/5.0' } });
       const txt = await res.text();
       let j = null; try { j = JSON.parse(txt); } catch (e) { /* JSON でない */ }
-      out.api[f] = { status: res.status, top: j ? Object.keys(j).slice(0, 20) : null, keys: j && j[f] !== undefined ? keysOf(j[f]) : null, sample: j && j[f] !== undefined ? JSON.stringify(Array.isArray(j[f]) ? j[f][0] : j[f]).slice(0, 600) : txt.slice(0, 120) };
+      const v = j ? j[f] : undefined;
+      const first = Array.isArray(v) ? v[0] : v;
+      out.api[f] = { status: res.status, count: Array.isArray(v) ? v.length : null, keys: first !== undefined ? keysOf(first) : null, sample: first !== undefined ? String(JSON.stringify(first)).slice(0, 1500) : txt.slice(0, 120) };
     } catch (e) { out.api[f] = { error: String(e && e.message || e).slice(0, 80) }; }
   }
   try {
