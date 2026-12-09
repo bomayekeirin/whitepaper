@@ -1,4 +1,4 @@
-// ホワイトペーパー boat-comments.js 第3版（2026-12-09）  ※第3版：戸田の記者寸評（公式サイトの出走表のコメント XML）  ※第2版：前日予想 PDF のコメント（GitHub Actions の Python で読み、/api/collector/… で受け取る）
+// ホワイトペーパー boat-comments.js 第4版（2026-12-10）  ※第4版：からつ・芦屋の全選手コメント（rc、10分ごと）  ※第3版（2026-12-09）  ※第3版：戸田の記者寸評（公式サイトの出走表のコメント XML）  ※第2版：前日予想 PDF のコメント（GitHub Actions の Python で読み、/api/collector/… で受け取る）
 // ボートの選手コメント。公式（boatrace.jp）に無いため、各場の公式サイトなどから場ごとに読む（2026-12-08 ボンバイエ「やれるだけやって」）。
 //   発言は手を加えずに保存する（要約はリトル）。対象は開催ページのある節だけ。AI は使わない。
 //   読み方（場ごと。2026-12-08 実測）：
@@ -28,7 +28,7 @@ const CMS = {
 // 場ごとの読み方（複数あれば全部試す）
 export const BOAT_COMMENT_SOURCES = {
   '05': ['cms'], '06': ['cms'], '08': ['cms'], '09': ['cms'], '10': ['cms', 'mikuni'], '13': ['cms'],
-  '18': ['cms'], '19': ['cms'], '20': ['cms'], '21': ['cms'], '24': ['omura'], '02': ['toda'],
+  '18': ['cms'], '19': ['cms'], '20': ['cms'], '21': ['cms', 'rc'], '24': ['omura'], '02': ['toda'], '23': ['rc'],
 };
 
 // 前日予想 PDF の様式を確かめた場（2026-12-08：とこなめで42人分を確認。若松は同じ様式の見本〈検索結果〉から。下関・多摩川・三国・尼崎は別の様式で未対応）
@@ -88,6 +88,26 @@ export function parseMikuni(html) {
   }
   return out;
 }
+// 2026-12-10：からつ（23）・芦屋（21）の「全選手コメント」（/modules/raceinfo/?page=index_racers_comment）。節の全選手。
+//   p.zComment＝前日のコメント、ほかの p（u-accent など）＝直前のコメント。ページの日付は履歴ボタンの data-day（その日の分だけ出る。日付の指定は効かない）
+export function parseRacersComment(html) {
+  const out = [];
+  const dm = /data-day='(\d{8})'/.exec(html || '');
+  for (const row of String(html || '').split(/<tr>/).slice(1)) {
+    const tb = /class='toban-kyu'>(\d{4})/.exec(row);
+    if (!tb) continue;
+    const c3 = /<td class='col3'>([\s\S]*?)<\/td>/.exec(row);
+    if (!c3) continue;
+    for (const m of c3[1].matchAll(/<p class='([^']*)'>([\s\S]*?)<\/p>/g)) {
+      const text = strip(m[2]);
+      if (!text) continue;
+      out.push({ reg_no: Number(tb[1]), kind: /zComment/.test(m[1]) ? 'zenjitsu' : 'toujitsu', text });
+    }
+  }
+  const d = dm ? dm[1] : null;
+  return { day: d ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}` : null, items: out };
+}
+const RC_URL = { '23': 'https://www.boatrace-karatsu.jp', '21': 'https://www.boatrace-ashiya.com' };
 export function parseOmura(html) {
   const out = [];
   const t = html.indexOf('id="tblcomment"');
@@ -150,6 +170,16 @@ export async function boatCommentTick(env) {
       for (const src of srcs) {
         if (budget <= 0) return;
         if (src === 'mikuni' && date !== today) continue;      // 三国の記者ページは当日の分だけ
+        if (src === 'rc') {      // からつ・芦屋の全選手コメント（ページに出ている日の分だけ）
+          if (date !== today) continue;
+          const st = await env.DB.prepare('SELECT checked_at FROM boat_comment_state WHERE race_date = ? AND jcd = ? AND src = ? AND race_no = 0').bind(date, p.jcd, src).first();
+          if (st && st.checked_at > t - 10 * 60) continue;
+          budget--;
+          const r = await getHtml(`${RC_URL[p.jcd]}/modules/raceinfo/?page=index_racers_comment`, false);
+          const o = parseRacersComment(r.text);
+          await save(env, o.day === date ? date : date, p.jcd, src, o.day === date ? o.items : [], 0, `http_${r.status} day=${o.day || '-'}`);
+          continue;
+        }
         if (src === 'omura') {
           if (date !== today && hour < 15) continue;
           const st = await env.DB.prepare('SELECT checked_at FROM boat_comment_state WHERE race_date = ? AND jcd = ? AND src = ? AND race_no = 0').bind(date, p.jcd, src).first();
