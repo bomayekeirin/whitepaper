@@ -1,4 +1,4 @@
-// ホワイトペーパー weather.js 第3版（2026-12-09）  ※第3版：1Rの4時間前から1Rの時刻の予報（wp_weather_ahead、リトルの束の weather.ahead）  ※第2版（2026-12-08）
+// ホワイトペーパー weather.js 第3版（2026-12-09）  ※第3版：最初のレースの4時間前に1回、1R・中ほど・最終レースの時刻の予報（wp_weather_ahead、リトルの束の weather.ahead）  ※第2版（2026-12-08）
 // 天気ブロック（構造取得・AI不要）。Open-Meteo の予報を、各レースの発走（ボートは締切予定）の30分前に1行ずつ加筆する。
 //   書式（2026-12-08 ボンバイエ決定：1レース1行で下に加筆）：
 //     1R 15:15 曇 降水20% 風2.5m 北西（14:45加筆済み）
@@ -124,7 +124,7 @@ export const WEATHER_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS wp_weather_done ( page_id TEXT NOT NULL, race_date TEXT NOT NULL, race_no INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (page_id, race_date, race_no) )`,
   `CREATE TABLE IF NOT EXISTS wp_weather_cache ( key TEXT PRIMARY KEY, fetched_at INTEGER NOT NULL, json TEXT NOT NULL )`,
   // レースごとの天気（数値）。リトルへ渡す用。rel: head / tail / cross / indoor / null
-  // 第3版：レースの4時間前からの予報（リトルの買い目用）。1時間ごとに取り直して新しい値で上書き。first_at＝初めて入れた時刻
+  // 第3版：その日の最初のレースの4時間前に1回だけ取る、1R・中ほど・最終レースの予報（リトルの買い目用）
   `CREATE TABLE IF NOT EXISTS wp_weather_ahead ( sport TEXT NOT NULL, venue_code TEXT NOT NULL, race_date TEXT NOT NULL, race_no INTEGER NOT NULL, race_at INTEGER NOT NULL, wmo INTEGER, sky TEXT, pop INTEGER, mm REAL, ws REAL, wd INTEGER, dir TEXT, rel TEXT, rel_text TEXT, first_at INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (sport, venue_code, race_date, race_no) )`,
   `CREATE TABLE IF NOT EXISTS wp_weather_races ( sport TEXT NOT NULL, venue_code TEXT NOT NULL, race_date TEXT NOT NULL, race_no INTEGER NOT NULL, race_at INTEGER NOT NULL, wmo INTEGER, sky TEXT, pop INTEGER, mm REAL, ws REAL, wd INTEGER, dir TEXT, rel TEXT, rel_text TEXT, page_id TEXT, at INTEGER NOT NULL, PRIMARY KEY (sport, venue_code, race_date, race_no) )`,
 ];
@@ -246,7 +246,7 @@ export async function weatherTick(env) {
 }
 
 // 第3版：全日程、各レースの4時間前から、そのレースの時刻の予報を wp_weather_ahead に入れる（2026-12-09 ボンバイエ指示。リトルが天候を知って買い目を出すため）
-//   1Rの分だけ。1Rの4時間前から入れる。ページには出さない（ページの天気は今までどおり30分前の1行）。発走（締切）まで1時間ごとに取り直す
+//   その日の最初のレースの4時間前に1回だけ、1R・中ほど・最終レースの時刻の予報を入れる。ページには出さない（ページの天気は今までどおり30分前の1行）
 export async function weatherAheadTick(env) {
   const off = await env.DB.prepare("SELECT value FROM wp_settings WHERE name = 'weather_off'").first();
   if (off && off.value === '1') return;
@@ -256,11 +256,14 @@ export async function weatherAheadTick(env) {
     const races = await racesOf(env, page, today);
     if (!races.length) continue;
     const have = new Map((await env.DB.prepare('SELECT race_no, at, first_at FROM wp_weather_ahead WHERE sport = ? AND venue_code = ? AND race_date = ?').bind(page.sport, page.venue_code, today).all()).results.map((r) => [r.race_no, r]));
-    // 1R の4時間前になったら、1R の時刻の予報を入れる（ボンバイエ「1Rだけでいい」「1Rの時間帯の予報」）
+    // 最初のレースの4時間前になったら、1回だけ
     const first = Math.min(...races.map((r) => r.ts));
     if (t < first - 4 * 3600) continue;
-    // ボンバイエ「1Rの時間帯の予報」：入れるのは1Rの分だけ
-    const due = races.filter((r) => r.ts === first && t < r.ts && (!have.has(r.race_no) || have.get(r.race_no).at < t - 3600));
+    // ボンバイエ指示：1R・中ほど・最終レースの3つ（12Rなら1・6・12R、7Rなら1・4・7R、9Rなら1・5・9R）。1回だけ取り、取り直さない
+    if (have.size) continue;
+    const nos = races.map((r) => r.race_no).sort((a, b) => a - b);
+    const pickNos = new Set([nos[0], nos[Math.ceil(nos.length / 2) - 1], nos[nos.length - 1]]);
+    const due = races.filter((r) => pickNos.has(r.race_no));
     if (!due.length) continue;
     const h = await forecast(env, page.sport, page.venue_code);
     if (!h) continue;

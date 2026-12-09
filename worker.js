@@ -205,7 +205,7 @@ export default {
       await boatTick(env);      // 第3版：ボートの公式ダウンロードの取得
       await wtTicks(env);      // 第23版：自動選定・競輪の取得・過去結果DB（WinTicket を使うもの。東京で動かす）
       await weatherTick(env);      // 第8版：天気の加筆（発走30分前に1行）
-      await weatherAheadTick(env);      // 第44版：1Rの4時間前から1Rの時刻の予報（リトル用）
+      await weatherAheadTick(env);      // 第44版：最初のレースの4時間前に1回、1R・中ほど・最終レースの予報（リトル用）
     } catch (e) {
       console.error('scheduled error:', e && e.stack ? e.stack : e);
     }
