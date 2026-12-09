@@ -1,4 +1,4 @@
-// ホワイトペーパー comment-post.js 第2版（2026-12-09）  ※第2版：競輪の初日の見出しを「1R 前検日コメント」に
+// ホワイトペーパー comment-post.js 第3版（2026-12-09）  ※第3版：見出しを「1R 前検日選手コメント」（競輪の初日）と「1R 選手コメント」（それ以外）に  ※第2版：競輪の初日の見出しを「1R 前検日コメント」に
 // 選手コメントを開催ページにそのまま載せる（2026-12-08 ボンバイエ決定：要約しない。コメントはリトルを動かさない）。AI は使わない。
 //   レースごとに1本の記事（kind=comment、見出し「1R 選手コメント」）。発走（ボートは締切予定）の90分前に、その時点で取れているコメントで作る。
 //   競輪は全員そろえば90分前を待たずに作る。作った後に届いたコメントは、発走までその記事の下に1行ずつ加筆する（加筆のみ）。
@@ -69,7 +69,7 @@ export async function commentPostTick(env) {
       if (!p) {
         const allIn = page.sport === 'keirin' && r.want > 0 && r.items.length >= r.want;
         if (!(t >= r.ts - LEAD || allIn) || !r.items.length) continue;
-        const title = r.label === '前検日' ? `${r.race_no}R 前検日コメント` : `${r.race_no}R 選手コメント${r.label ? '（' + r.label + '）' : ''}`;      // 第2版：競輪の初日は「前検日コメント」（ボンバイエ指示）
+        const title = r.label === '前検日' ? `${r.race_no}R 前検日選手コメント` : `${r.race_no}R 選手コメント`;      // 第3版：見出しは「前検日選手コメント」「選手コメント」（ボンバイエ指示）
         const body = r.items.map((x) => '＞' + x.text).join('\n\n');
         const a = await env.DB.prepare("INSERT INTO wp_articles (page_id, day_no, kind, title, body, created_at, source) VALUES (?, ?, 'comment', ?, ?, ?, 'comment') RETURNING id")
           .bind(page.id, day, title, body, t).first();
