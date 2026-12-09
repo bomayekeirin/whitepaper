@@ -423,7 +423,7 @@ async function pageView(request, env, id, ctx) {
   const venue = venueBlock(page.sport, page.venue_code, await venueStats(env, page.sport, page.venue_code));      // 第29版
   const players = await playersBlock(env, page);      // 第30版
   const bets = await pageBets(env, page);      // 第31版
-  const res = html(renderPage({ page, articles, secrets, lines, venue, players, bets, unlocked, faxLeft, opsCode: opsHyphen(page.ops_code), ogImage: `https://wpboatkeirin.tokyo/og/${page.id}/${ogDay.replace(/-/g, '')}.png` }));
+  const res = html(renderPage({ page, articles, secrets, lines, venue, players, bets, unlocked, today, venueLabel: venueFull(page), faxLeft, opsCode: opsHyphen(page.ops_code), ogImage: `https://wpboatkeirin.tokyo/og/${page.id}/${ogDay.replace(/-/g, '')}.png` }));
   // 計測（管理者の閲覧は数えない）
   if (!admin) {
     let vid = readCookie(request, VID_COOKIE);
