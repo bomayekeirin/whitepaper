@@ -521,7 +521,7 @@ function histCard(main) {
       '<h3>月ごと</h3><div class="sbox"><table><tr><th>月</th><th>CSV</th><th>WinTicket</th></tr>' + r.months.map(function (x) { return '<tr><td>' + x.ym + '</td><td>' + x.csv + '</td><td>' + x.wt + '</td></tr>'; }).join('') + '</table></div>' +
       (r.probe_errors.length ? '<h3>開催探しの失敗</h3><table>' + r.probe_errors.map(function (x) { return '<tr><td>' + x.venue_id + '</td><td>' + x.next_date + '</td><td>' + x.tries + '回</td><td>' + E(x.err || '') + '</td></tr>'; }).join('') + '</table>' : '') +
       (r.race_errors.length ? '<h3>レースの失敗（新しい順）</h3><div class="sbox"><table>' + r.race_errors.map(function (x) { return '<tr><td>' + x.race_date + '</td><td>' + x.venue_id + '</td><td>' + x.race_no + 'R</td><td>' + (ST[x.state] || x.state) + '</td><td>' + x.tries + '回</td><td>' + E(x.err || '') + '</td></tr>'; }).join('') + '</table></div>' : '') +
-      (r.skips.length ? '<h3>飛ばした日</h3><table>' + r.skips.map(function (x) { return '<tr><td>' + x.venue_id + '</td><td>' + x.date + '</td><td>' + (x.status || '') + '</td><td>' + E(x.err || '') + '</td></tr>'; }).join('') + '</table>' : '') +
+      (r.skips.length ? '<h3>飛ばした日</h3><div class="sbox"><table>' + r.skips.map(function (x) { return '<tr><td>' + x.venue_id + '</td><td>' + x.date + '</td><td>' + (x.status || '') + '</td><td>' + E(x.err || '') + '</td></tr>'; }).join('') + '</table></div>' : '') +
       (r.sample.length ? '<h3>最近取った行の大きさ</h3><div class="muted">' + r.sample.map(function (x) { return x.race_date + ' ' + x.venue_id + ' ' + x.race_no + 'R 車 ' + x.cars_len + '字・生 ' + x.raw_len + '字'; }).join('／') + '</div>' : '') + '</div>';
   };
   api('hist').then(show);
