@@ -251,6 +251,9 @@ function pageView(id) {
     var nb = document.createElement('button'); nb.className = 's'; nb.textContent = '考察を新しい形にそろえる';
     nb.onclick = function () { if (!confirm('リトルの記事のうち、見出しに「○R」を含む考察を「考察と買い目」の列に移します。よいですか？')) return; api('pages/' + id + '/normalize-race', { method: 'POST', body: {} }).then(function (r) { alert(r.changed + '本をそろえました（もとからそろっている考察 ' + r.already + '本。重なっていた前の考察 ' + (r.hidden || 0) + '本は出さないようにしました）' + (r.skipped && r.skipped.length ? '\n\n見出しからレースが読めなかったリトルの記事：\n' + r.skipped.slice(0, 20).join('\n') : '')); pageView(id); }); };
     c1.appendChild(nb);
+    var nb2 = document.createElement('button'); nb2.className = 's'; nb2.textContent = '考察をそろえる（重なりは前の方を残す）';
+    nb2.onclick = function () { if (!confirm('同じレースに考察が2本以上あるとき、先に届いた方を出し、後から届いた方は出さないようにします。よいですか？')) return; api('pages/' + id + '/normalize-race', { method: 'POST', body: { keep: 'first' } }).then(function (r) { alert(r.changed + '本をそろえました。重なっていた考察 ' + (r.hidden || 0) + '本は出さないようにしました'); pageView(id); }); };
+    c1.appendChild(nb2);
     main.appendChild(c1);
 
     // note 発行
