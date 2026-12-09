@@ -1,4 +1,4 @@
-// ホワイトペーパー little.js 第1版（2026-12-08）
+// ホワイトペーパー little.js 第2版（2026-12-09）  ※第2版：ボートの live_result（レースごとの結果ページの値）、競輪の結果に WinTicket の生データ  ※第1版（2026-12-08）
 // リトル（lhh／Muse）が取りに来る置き場。こちらで取得した情報を、開催ごとに1つの束（JSON）にまとめて返す。
 //   方針（2026-12-08 ボンバイエ）：AI を極力動かさない。取得はこちらで行い、同じ場所に置く。リトルはここに来るだけで
 //   コメント要約・時事ネタ・買い目の生成に移れる。渡し方は「リトルが取りに来る」（ボンバイエ決定）。
@@ -100,7 +100,7 @@ const NOTES = {
     line: '並び予想（WinTicket）。lines は車番の並び',
     comments: 'inspection＝前検日コメント（初日のレース）、after＝レース後コメント（2日目以降のレースに、その選手の前走の発言）。threads は質問と答え。手を加えていない',
     weather: 'Open-Meteo の予報（レースの30分前の時点）。rel：head＝ホーム向かい風、tail＝バック向かい風、cross＝横風、indoor＝屋内、null＝向きの登録なし・0.5m未満',
-    result: 'order は着順と車番。payouts は3連単・3連複・2車単・2車複・ワイド（円・人気）',
+    result: 'order は着順と車番。payouts は3連単・3連複・2車単・2車複・ワイド（円・人気）。winticket_results は WinTicket の結果の生データ（factor＝決まり手の1文字、standing＝S、back＝B、margin＝着差、finalHalfRecord＝上がり）',
     odds: '締切前のオッズ（WinTicket）。snapshots[]：mins＝締切の何分前、taken_at、odds（trifecta・trio・exacta・quinella は 組→倍率、wide は 組→[下限,上限]）。最新は最後',
   },
   boat: {
@@ -111,7 +111,7 @@ const NOTES = {
     zenken: '公式の前検タイムとモーター・ボート（節の初日分）。登番ごと',
     comments: '各場の公式サイトなどから取った選手コメント（場ごとに出どころが違う。src：cms＝場サイトの出走表、mikuni＝三国の専属記者、omura＝大村の全選手コメント）。kind：zenjitsu＝前日、toujitsu＝当日、comment＝区分なし、after＝レース後。取れない場は空',
     weather: 'forecast＝Open-Meteo の予報（rel：head＝向かい風、tail＝追い風、cross＝横風。基準はホームを1マークへ向かう向き）。official＝公式の競走成績に載った値（レース後）',
-    result: 'results は艇ごとの着・進入・ST・展示タイム、payouts は公式の払戻',
+    result: 'results は艇ごとの着・進入・ST・展示タイム、payouts は公式の払戻（競走成績ファイル。場の1日が終わってから）。live_result はレースごとの結果ページの値（締切の数分後から。order＝着順・艇・登番・タイム、start＝進入コース順のST、kimarite＝決まり手）',
   },
 };
 
@@ -155,7 +155,7 @@ async function keirinRaces(env, page, date) {
       },
       weather: wx.get(r.race_no) || null,
       odds: { snapshots: odds.filter((o) => o.race_no === r.race_no).map((o) => ({ mins: o.mins, taken_at: o.taken_at, odds: parse(o.odds_json) })) },
-      result: rs ? { status: rs.status, order: parse(rs.order_json), payouts: parse(rs.payouts_json), scratched: parse(rs.scratched_json), fetched_at: rs.fetched_at } : null,
+      result: rs ? { status: rs.status, order: parse(rs.order_json), payouts: parse(rs.payouts_json), scratched: parse(rs.scratched_json), winticket_results: parse(rs.raw_results), fetched_at: rs.fetched_at } : null,
     };
   });
 }
@@ -173,6 +173,8 @@ async function boatRaces(env, page, date) {
     q('SELECT * FROM boat_before_race WHERE race_date = ? AND jcd = ?'),
     q('SELECT race_no, mins, taken_at, label, odds_json FROM boat_odds WHERE race_date = ? AND jcd = ? ORDER BY race_no, mins DESC'),
   ]);
+  // 2026-12-09：レースごとの結果ページの値（boat-result.js）。競走成績（K）より先に出る
+  const live = await env.DB.prepare('SELECT * FROM boat_live WHERE race_date = ? AND jcd = ?').bind(date, j).all().then((x) => x.results).catch(() => []);
   const wx = await weatherMap(env, 'boat', j, date);
   return races.map((r) => ({
     race_no: r.race_no, race_type: r.race_type, fixed_entry: !!r.fixed_entry, distance_m: r.distance_m, deadline: r.deadline, status: r.status, note: r.note,
@@ -194,6 +196,7 @@ async function boatRaces(env, page, date) {
       forecast: wx.get(r.race_no) || null,
       official: r.status === 'done' ? { weather: r.weather, wind_dir: r.wind_dir, wind_ms: r.wind_speed_m, wave_cm: r.wave_cm } : null,
     },
+    live_result: (() => { const x = live.find((y) => y.race_no === r.race_no && y.status !== 'pending'); return x ? { status: x.status, kimarite: x.kimarite, order: parse(x.order_json), start: parse(x.start_json), payouts: parse(x.payouts_json), fetched_at: x.fetched_at } : null; })(),
     result: r.status === 'scheduled' ? null : {
       status: r.status, kimarite: r.kimarite,
       results: results.filter((x) => x.race_no === r.race_no).map((x) => ({ lane: x.lane, reg_no: x.reg_no, name: x.name, finish: x.finish_code_raw, pos: x.finish_pos, status: x.status, course: x.course, st: x.st, st_raw: x.st_raw, exhibition_time: x.exhibition_time, race_time: x.race_time })),
