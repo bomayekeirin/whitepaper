@@ -1,4 +1,4 @@
-// ホワイトペーパー players.js 第4版（2026-12-09）  ※第4版：競走得点は record.racePoint をはじめから使う（ボンバイエ確認済み）。設定で別の項目に変えられる  ※旧：第3版（2026-12-09）  ※第3版：競走得点の候補を広げる（名前を問わず、小数のある 20〜150 の数値の項目。入れ子も）。本番の高知で score・point を含む項目が見つからず得点が出なかったため。管理画面で項目を選んで固定する  ※第2版：ボートも（級別 A1・A2・B1・B2 ごとに、名前の右に全国勝率。番組表の値）
+// ホワイトペーパー players.js 第5版（2026-12-09）  ※第5版：生データが切れていても racePoint を拾う  ※第4版：競走得点は record.racePoint をはじめから使う（ボンバイエ確認済み）。設定で別の項目に変えられる  ※旧：第3版（2026-12-09）  ※第3版：競走得点の候補を広げる（名前を問わず、小数のある 20〜150 の数値の項目。入れ子も）。本番の高知で score・point を含む項目が見つからず得点が出なかったため。管理画面で項目を選んで固定する  ※第2版：ボートも（級別 A1・A2・B1・B2 ごとに、名前の右に全国勝率。番組表の値）
 // 開催ページの冒頭（バンク情報の下）に置く「出場選手」。競輪だけ。AI は使わない。
 //   選手：その開催の出走表（keirin_entries）に載った選手。全レースで欠場の選手は除く
 //   級：出たレースの級（WinTicket のレースの class「S級」「A級」「L級」。L級はガールズ）
@@ -33,6 +33,13 @@ export function scoreCandidates(raw) {
 }
 
 function pickScore(raw, fixedKey) {
+  // 第5版：生データが途中で切れて JSON として読めないときは、"record":{ の後ろの racePoint を文字列から拾う
+  if (fixedKey === 'record.racePoint' && !parseRaw(raw)) {
+    const str = String(raw || '');
+    const i = str.indexOf('"record":{');
+    const m = i >= 0 ? /"racePoint":\s*"?(\d{2,3}(?:\.\d+)?)"?/.exec(str.slice(i, i + 3000)) : null;
+    return m ? { key: fixedKey, v: Number(m[1]) } : null;
+  }
   const c = scoreCandidates(raw);
   if (fixedKey) return fixedKey in c ? { key: fixedKey, v: c[fixedKey] } : null;
   // 固定していないときは、名前に score・point を含むものだけ自動で使う（それ以外は管理画面で選んでから）
