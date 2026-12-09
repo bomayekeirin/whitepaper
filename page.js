@@ -1,4 +1,4 @@
-// ホワイトペーパー page.js 第19版（2026-12-09）  ※第19版：情報の列の並び（水面・バンク情報→天気→出場選手→ニュース等）、選手コメントは単独の列、買い目の式の右に（○点）  ※第18版：考察と買い目・買い目の「○R」を 18px に（共通）  ※第17版：「（H:MM加筆済み）」は天気の行だけに付ける  ※第16版：考察の本文は太字にせず、本文に書かれた買い目の行は出さない  ※第15版：考察の見出しの全角数字・「レース」も読む  ※旧：第14版（2026-12-09）  ※第14版：考察と買い目をレースごとに組にし、その日の情報（コメント・天気・ニュース）の右の列から大見出し「考察と買い目」で並べる  ※第13版：買い目はレースごとに段を分け「○R 投票締切 H:MM」（○R と時刻は中太）、式ごとに1行で圧縮表記  ※第12版：記録した買い目（wp_bets）を日ごとの「買い目」として出す（解除前は黒塗り。中身は HTML に入れない）  ※第11版：前の版で作ったコメント記事の見出し（「選手コメント（前検日）」など）も新しい呼び方で出す  ※第10版：出場選手を3列に（得点の高い順に左上から下へ、次の列へ）  ※第9版：コンテンツの大見出し（バンク情報・出場選手・選手コメントなど）はいつも出し、大見出しだけ下線。選手コメントは大見出し「前検日選手コメント」等の下にレースごとの「1R」。競走得点の小数点以下をさらに小さく  ※第8版：バンク情報の下に「出場選手」（級ごとの中見出し、名前の右に競走得点を小さく、2列で縦に並べる）  ※第7版：冒頭に場の基本情報（バンク情報／水面情報。開くたびにその時点の値で作り、保存しない。ボンバイエ指示の統一事項）  ※第6版：①車番と選手名を少し太く（500。選手コメントの行は自動、ほかの記事は［太］…［／太］）②文字量が多いときは、開いた直後の引きを強くし、紙の周りの白い余白も見えるようにする（ボンバイエ指示）  ※第5版：ズームの吸着（読める倍率の近くで指を離すと、近い段が画面の中央に収まるよう横位置を合わせる）  ※第4版：書体を Noto Sans Mono（英数字）＋Noto Sans JP（日本語）に（「Noto Sans Mono JP」は配布されておらず読み込めていなかった）。og:image  ※第3版：加筆の行（行ごとに加筆時刻）  ※第2版：アイコンの指定
+// ホワイトペーパー page.js 第20版（2026-12-09）  ※第20版：締切後の取り消し線・「終了」・結果と払戻・的中の印（朱色の○／×）、1日の全レース後に「○月○日 初日 結果」の列、考察と買い目は1日分を1列に  ※第19版：情報の列の並び（水面・バンク情報→天気→出場選手→ニュース等）、選手コメントは単独の列、買い目の式の右に（○点）  ※第18版：考察と買い目・買い目の「○R」を 18px に（共通）  ※第17版：「（H:MM加筆済み）」は天気の行だけに付ける  ※第16版：考察の本文は太字にせず、本文に書かれた買い目の行は出さない  ※第15版：考察の見出しの全角数字・「レース」も読む  ※旧：第14版（2026-12-09）  ※第14版：考察と買い目をレースごとに組にし、その日の情報（コメント・天気・ニュース）の右の列から大見出し「考察と買い目」で並べる  ※第13版：買い目はレースごとに段を分け「○R 投票締切 H:MM」（○R と時刻は中太）、式ごとに1行で圧縮表記  ※第12版：記録した買い目（wp_bets）を日ごとの「買い目」として出す（解除前は黒塗り。中身は HTML に入れない）  ※第11版：前の版で作ったコメント記事の見出し（「選手コメント（前検日）」など）も新しい呼び方で出す  ※第10版：出場選手を3列に（得点の高い順に左上から下へ、次の列へ）  ※第9版：コンテンツの大見出し（バンク情報・出場選手・選手コメントなど）はいつも出し、大見出しだけ下線。選手コメントは大見出し「前検日選手コメント」等の下にレースごとの「1R」。競走得点の小数点以下をさらに小さく  ※第8版：バンク情報の下に「出場選手」（級ごとの中見出し、名前の右に競走得点を小さく、2列で縦に並べる）  ※第7版：冒頭に場の基本情報（バンク情報／水面情報。開くたびにその時点の値で作り、保存しない。ボンバイエ指示の統一事項）  ※第6版：①車番と選手名を少し太く（500。選手コメントの行は自動、ほかの記事は［太］…［／太］）②文字量が多いときは、開いた直後の引きを強くし、紙の周りの白い余白も見えるようにする（ボンバイエ指示）  ※第5版：ズームの吸着（読める倍率の近くで指を離すと、近い段が画面の中央に収まるよう横位置を合わせる）  ※第4版：書体を Noto Sans Mono（英数字）＋Noto Sans JP（日本語）に（「Noto Sans Mono JP」は配布されておらず読み込めていなかった）。og:image  ※第3版：加筆の行（行ごとに加筆時刻）  ※第2版：アイコンの指定
 // 開催ページ（表のページ）の HTML を作る。白背景・文字だけ・等幅。
 //   ・黒塗りの中身は、解除されていない人には HTML に入れない（長さだけ合わせた伏せ字を置く）
 //   ・ページの変更は加筆だけ。記事ごとに、公開後に足したものは「H:MM（加筆済み）」を付ける
@@ -83,16 +83,18 @@ function layout(articles, days, lines) {
     const rank = (a) => (a.kind === 'venue' ? 0 : a.kind === 'weather' ? 1 : a.kind === 'players' ? 2 : 3);
     const list = day.filter((a) => a.kind !== 'comment').map((a, i) => [a, i]).sort((x, y) => rank(x[0]) - rank(y[0]) || x[1] - y[1]).map((x) => x[0]);
     const cmt = day.filter((a) => a.kind === 'comment');
-    const pred = articles.filter((a) => a.day_no === d && a.pred);
-    if (!list.length && !cmt.length && !pred.length) continue;
+    const pred = articles.filter((a) => a.day_no === d && a.pred && !a.resday);
+    const resd = articles.filter((a) => a.day_no === d && a.resday);
+    if (!list.length && !cmt.length && !pred.length && !resd.length) continue;
     const cols = [];
-    for (const stream of [list, cmt, pred]) {
+    for (const stream of [list, cmt, pred, resd]) {
       if (!stream.length) continue;
       cols.push([]);
       let h = 0;
       for (const a of stream) {
         const ah = estimateHeight(a, (lines.get(a.id) || []).length);
-        if (h > 0 && h + ah > COL_MAX_H) { cols.push([]); h = 0; }
+        // 第20版：考察と買い目は1日分（12R）を1列に収める（ボンバイエ「できれば12R全て列に」）
+        if (h > 0 && h + ah > COL_MAX_H && stream !== pred) { cols.push([]); h = 0; }
         cols[cols.length - 1].push(a);
         h += ah;
       }
@@ -138,17 +140,34 @@ export function renderPage(p) {
   };
   for (const d of bt.days) for (const r of d.races) getRace(d.day_no, r.race_no).lines = r.lines;
   const rest = [];
+  const resArt = new Map();      // 第20版：リトルのレース結果の解説（kind=result、見出し「○R」）
   for (const a of articles) {
+    const rm = a.kind === 'result' && a.title ? /^\s*(\d{1,2})\s*(?:R|レース)/i.exec(String(a.title).replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/Ｒ/g, 'R')) : null;
+    if (rm) { const k = a.day_no + '|' + Number(rm[1]); if (!resArt.has(k)) resArt.set(k, []); resArt.get(k).push(a); continue; }
     const m = a.kind === 'race' && a.title ? /^\s*(\d{1,2})\s*(?:R|レース)/i.exec(String(a.title).replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/Ｒ/g, 'R')) : null;   // 第15版：全角・「レース」も
     if (m) getRace(a.day_no, Number(m[1])).notes.push(a);
     else rest.push(a);
   }
   const preds = [...predMap.values()].sort((a, b) => a.day_no - b.day_no || a.race_no - b.race_no);
-  for (const x of preds) x.body = [x.race_no + 'R 投票締切', ...x.notes.map((n) => n.body || ''), ...(x.lines || []).map((l) => l.label + ' ' + l.text)].join('\n\n');
+  const tNow = Math.floor(Date.now() / 1000);
+  for (const x of preds) { const k = x.day_no + '|' + x.race_no; x.dl = (bt.dlTs || {})[k] || null; x.result = (bt.results || {})[k] || null; x.mark = (bt.mark || {})[k] || null; }
+  // 第20版：1日の全レースの結果がそろったら、その日の「結果」の列（レースごと）
+  const resDays = [];
+  for (const [d, n] of Object.entries(bt.dayRaces || {})) {
+    const ks = Object.keys(bt.results || {}).filter((k) => k.split('|')[0] === d);
+    if (!n || ks.length < n) continue;
+    const list = ks.map((k) => Number(k.split('|')[1])).sort((a, b) => a - b);
+    for (const no of list) {
+      const k = d + '|' + no;
+      resDays.push({ id: `x${d}_${no}`, day_no: Number(d), kind: 'resrace', pred: true, resday: true, race_no: no, result: bt.results[k], mark: (bt.mark || {})[k] || null, notes: resArt.get(k) || [], created_at: 0,
+        body: ['x', 'x', 'x', ...(resArt.get(k) || []).map((a) => a.body || '')].join('\n') });
+    }
+  }
+  for (const x of preds) x.body = [x.race_no + 'R 投票締切', ...x.notes.map((n) => n.body || ''), ...(x.lines || []).map((l) => l.label + ' ' + l.text), ...(x.result ? ['結果', '払戻'] : [])].join('\n\n');
   // 第19版：場の情報と出場選手は、中身のある最初の日の区画の先頭に置く（その日の天気がすぐ下に来るように）
-  const firstDay = Math.min(...[...rest, ...preds].map((a) => a.day_no).filter((d) => d >= 0), Infinity);
+  const firstDay = Math.min(...[...rest, ...preds, ...resDays].map((a) => a.day_no).filter((d) => d >= 0), Infinity);
   if (Number.isFinite(firstDay)) for (const h of head) h.day_no = firstDay;
-  const all = [...head, ...rest, ...preds];
+  const all = [...head, ...rest, ...preds, ...resDays];
   const { rows, width, height } = layout(all, page.days, lines);
   // 第6版：開いた直後の見え方。中身が縦に長いときは、紙（キャンバス）全体が縦長の画面に収まるまで引き、周りに白い余白を残す
   //   画面の縦横比はスマホの縦持ち（およそ 9:19.5）を目安に、紙の高さの 0.55 倍を表示の幅にする。少なくとも紙の幅の 1.12 倍（左右に白を残す）
@@ -158,16 +177,46 @@ export function renderPage(p) {
   // 第9版：競走得点は小数点以下をさらに小さく
   const scoreHtml = (v) => { const [i, d] = Number(v).toFixed(2).split('.'); return `<span class="sc">（${i}<span class="sd">.${d}</span>）</span>`; };
   const H2 = (t, added = '') => `<h2><span class="u">${numWrap(esc(t))}</span>${added}</h2>`;
+  // 第20版：結果の行。「結果 1-4-3 逃げ」、払戻は買った式だけ（結果一覧ではすべての式）
+  const BJ = page.sport === 'keirin' ? { trifecta: '3連単', trio: '3連複', exacta: '2車単', quinella: '2車複', wide: 'ワイド' } : { trifecta: '3連単', trio: '3連複', exacta: '2連単', quinella: '2連複', wide: '拡連複', win: '単勝', place: '複勝' };
+  const yen = (n) => Number(n || 0).toLocaleString('en-US') + '円';
+  const resultLines = (r, lines, all) => {
+    if (!r) return '';
+    if (r.cancelled) return '中止';
+    const out = [`結果 ${numWrap(esc(r.order.join('-')))}${r.kimarite ? ' ' + esc(r.kimarite) : ''}`];
+    const want = all ? Object.keys(BJ) : Object.entries(BJ).filter(([, j]) => (lines || []).some((l) => l.label === j || (l.label === '2連単' && j === '2車単'))).map(([t]) => t);
+    for (const t of want) {
+      const ps = (r.pays || []).filter((x) => x.bet_type === t);
+      if (!ps.length) continue;
+      out.push(`${BJ[t]} ${ps.map((x) => numWrap(esc(x.combination)) + ' ' + numWrap(yen(x.payout_yen)) + (x.popularity ? `（${x.popularity}番人気）` : '')).join(' / ')}`);
+    }
+    return out.join('<br>');
+  };
+  const dayTitle = (d) => {
+    const t = new Date(Date.parse(page.start_date + 'T12:00:00+09:00') + (d - 1) * 86400000);
+    const lab = d === 1 ? '初日' : d === page.days ? '最終日' : `${d}日目`;
+    return `${t.getUTCMonth() + 1}月${t.getUTCDate()}日 ${lab}`;
+  };
   const art = (a, prev) => {
     if (a.kind === 'predrace') {
       const red = (t) => '<span class="redact">' + '&nbsp;'.repeat(Math.max(4, [...t].reduce((n, ch) => n + (/[ -~]/.test(ch) ? 1 : 2), 0))) + '</span>';
       const big = prev && prev.kind === 'predrace' ? '' : H2('考察と買い目');
       const last = Math.max(0, ...a.notes.map((n) => n.created_at));
       const added = '';   // 第17版：加筆済みの印は天気だけ（ボンバイエ指示）
-      const head = `<p class="rh"><b class="b rn">${a.race_no}R</b>　投票締切${a.deadline ? ` <b class="b">${esc(a.deadline)}</b>` : ''}${added}</p>`;
+      // 第20版：締切を過ぎたら「投票締切 H:MM」に取り消し線、結果が出たら右に「終了」、○R の右に的中は朱色の○・外れは×
+      const closed = a.dl && Math.floor(Date.now() / 1000) >= a.dl;
+      const dlTxt = `投票締切${a.deadline ? ` <b class="b">${esc(a.deadline)}</b>` : ''}`;
+      const mk = a.mark === 'hit' ? '<span class="mk hit">○</span>' : a.mark === 'miss' ? '<span class="mk">×</span>' : '';
+      const head = `<p class="rh"><b class="b rn">${a.race_no}R</b>${mk}　${closed ? `<s>${dlTxt}</s>` : dlTxt}${a.result ? '　終了' : ''}${added}</p>`;
       const notes = a.notes.map((n) => { const sec = secrets.get(n.id) || new Map(); return renderBody(predBody(n.body, sec), sec, unlocked, n.kind); }).join('');
       const bl = a.lines && a.lines.length ? `<p class="bt">${a.lines.map((l) => (l.label ? esc(l.label) + (l.n ? `<span class="pt">（${l.n}点）</span>` : '') + ' ' : '') + (unlocked ? numWrap(esc(l.text)) : red(l.text))).join('<br>')}</p>` : '';
-      return `<article id="a${a.id}">${big}${head}${notes}${bl}</article>`;
+      return `<article id="a${a.id}">${big}${head}${notes}${bl}${a.result ? `<p class="rs">${resultLines(a.result, a.lines)}</p>` : ''}</article>`;
+    }
+    if (a.kind === 'resrace') {
+      const big = prev && prev.kind === 'resrace' ? '' : H2(dayTitle(a.day_no) + ' 結果');
+      const mk = a.mark === 'hit' ? '<span class="mk hit">○</span>' : a.mark === 'miss' ? '<span class="mk">×</span>' : '';
+      const notes = a.notes.map((n) => renderBody(n.body, secrets.get(n.id) || new Map(), unlocked, n.kind)).join('');
+      return `<article id="a${a.id}">${big}<p class="rh"><b class="b rn">${a.race_no}R</b>${mk}</p><p class="rs">${resultLines(a.result, null, true)}</p>${notes}</article>`;
     }
     if (a.kind === 'bets') {
       const red = (t) => '<span class="redact">' + '&nbsp;'.repeat(Math.max(4, [...t].reduce((n, ch) => n + (/[ -~]/.test(ch) ? 1 : 2), 0))) + '</span>';
@@ -235,6 +284,9 @@ p.bt{margin:0 0 16px}
 p.rh{margin:0 0 6px}
 .rn{font-size:18px}
 .pt{font-size:12px;font-weight:300}
+.mk{font-size:12px;margin-left:4px;color:#111}
+.mk.hit{color:#e34a1b}
+p.rs{margin:0 0 16px}
 .u{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:6px}
 h3 .add{font-weight:300;font-size:13px;letter-spacing:0;margin-left:6px}
 .redact{background:#111;color:#111;padding:2px 0;user-select:none}

@@ -1,4 +1,4 @@
-// ホワイトペーパー（wpboatkeirin.tokyo） worker.js 第39版（2026-12-09）  ※第39版：買い目の式ごとの点数  ※第38版：そろえる操作で前の考察を残す選択（keep=first）  ※第37版：同じレースの考察が2本以上なら新しい1本だけ出す（そろえる操作で前の本を race_old に）  ※第36版：考察をそろえる操作で全角・「レース」も読み、読めなかった見出しを返す  ※旧：第35版（2026-12-09）  ※第35版：競走得点のありかを探す一時の調べ（keirin-fetch.js scoreProbe、管理画面に結果）  ※第34版：管理画面から、前の形で届いた考察を新しい形（kind=race・見出し○R）にそろえる（ボンバイエが許可した開催だけ。加筆のみの原則の例外）  ※第33版：考察と買い目をレースごとに組にして右の列に（締切は買い目の無いレースにも）  ※第32版：買い目の圧縮表記と「○R 投票締切 H:MM」  ※第31版：開催ページに記録した買い目を日ごとに出す（解除前は黒塗り）  ※第30版：開催ページの冒頭に出場選手（players.js）、管理画面に競走得点の項目名  ※第29版：開催ページの冒頭に場の基本情報（venues.js・venue-stats.js）、場ごとの集計を毎日（wp_venue_stats）  ※第28版：時事・開催のポストを日付が変わったら消す（posts.js prunePosts）  ※第27版：開催ごとの「無料」（wp_pages.free。オンなら黒塗りも全員に見せ、コードの入力欄を出さない。ボンバイエ決定・案B）  ※第26版：ポストと買い目の送信は、設定 little_write がオンならリトル用トークン（wpl_）でも受け付ける（ボンバイエ決定・案4。記事は wph_ のみ）  ※第25版：X のポストの置き場（posts.js。POST /api/hook/posts、管理画面「ポスト」、/api/little/posts）  ※第24版：ボートの過去結果の出口 /api/little/boat-history（boat-history.js）  ※第23版：WinTicket を使う定期処理（自動選定・競輪の取得・過去結果DB）を、自分自身へのサービス連携の fetch で動かす（定期実行は配置の指定〈東京〉が効かず、国外の拠点で動くと 477 になるため）  ※第22版：ボートの締切前オッズ（boat-odds.js）  ※第21版：競輪の過去結果DB（hist.js。Brain の CSV の取り込み、不足分の WinTicket 取得、/api/little/history）  ※第20版：トークンの照合の前に、見えない文字（ゼロ幅・改行・空白）と前後の引用符を取り除く（コピー時に2文字混ざって照合できなかったため）  ※第19版：/api/hook/ping の token_invalid に、受け取った値の頭4文字と長さだけを添える（値そのものは出さない。連携の不具合の切り分け用）  ※第18版：/api/hook/… に GET（トークンの確認だけ。連携先の登録時の確認用）  ※第17版：選手コメントをページにそのまま載せる（comment-post.js。停止は comment_post_off）  ※第16版：リトルからの記事の加筆 POST /api/hook/articles（素材と同じトークン。event_id で二重を防ぐ）  ※第15版：ボートの直前情報と前検タイム（boat-before.js）  ※第14版：自動公開の切り替え（設定 auto_publish。オンなら自動選定で作ったページをすぐ公開）  ※第13版：X 配信用サムネイル（thumb.js。/og/ページID/YYYYMMDD.png）、開催ページに og:image、robots.txt で X のカード取得だけ許可  ※第12版：/api/collector/…（GitHub Actions で読んだボートの前日予想 PDF のコメントの受け取り。収集用トークン）  ※第11版：買い目の記録・結果照合・累積の集計（bets.js。/api/hook/bets、管理画面の買い目と成績）  ※第10版：ボートの選手コメント（boat-comments.js。各場サイトから）  ※第9版：リトルが取りに来る置き場（little.js。/api/little/…、リトル用トークン）。競輪の選手コメントの取得（keirin-fetch.js 第3版）  ※第8版：天気の加筆（weather.js）。記事に加筆の行（wp_article_lines）  ※第7版：競輪の取得（keirin-fetch.js）を定期実行に、管理画面の「取得」に競輪の状況  ※第6版：競輪の開催名から場名とグレードの重なりを除く（冠の無い開催は開催名なし）  ※第5版：対象開催の自動選定（select.js）。選んだ開催は下書きでページを作り、コードも発行  ※第4版：ホーム画面に追加したときのアイコン・ファビコン（public/ に置き、静的アセットとして配信）  ※第3版：ボートの公式ダウンロードの取得（boat-fetch.js）を定期実行に。管理画面に取得の状況  ※第2版：ホームに小さくロゴ（文字で再現）
+// ホワイトペーパー（wpboatkeirin.tokyo） worker.js 第40版（2026-12-09）  ※第40版：ボートのレースごとの結果の取得（boat-result.js）、開催ページへ締切・結果・的中の印・結果一覧の材料  ※第39版：買い目の式ごとの点数  ※第38版：そろえる操作で前の考察を残す選択（keep=first）  ※第37版：同じレースの考察が2本以上なら新しい1本だけ出す（そろえる操作で前の本を race_old に）  ※第36版：考察をそろえる操作で全角・「レース」も読み、読めなかった見出しを返す  ※旧：第35版（2026-12-09）  ※第35版：競走得点のありかを探す一時の調べ（keirin-fetch.js scoreProbe、管理画面に結果）  ※第34版：管理画面から、前の形で届いた考察を新しい形（kind=race・見出し○R）にそろえる（ボンバイエが許可した開催だけ。加筆のみの原則の例外）  ※第33版：考察と買い目をレースごとに組にして右の列に（締切は買い目の無いレースにも）  ※第32版：買い目の圧縮表記と「○R 投票締切 H:MM」  ※第31版：開催ページに記録した買い目を日ごとに出す（解除前は黒塗り）  ※第30版：開催ページの冒頭に出場選手（players.js）、管理画面に競走得点の項目名  ※第29版：開催ページの冒頭に場の基本情報（venues.js・venue-stats.js）、場ごとの集計を毎日（wp_venue_stats）  ※第28版：時事・開催のポストを日付が変わったら消す（posts.js prunePosts）  ※第27版：開催ごとの「無料」（wp_pages.free。オンなら黒塗りも全員に見せ、コードの入力欄を出さない。ボンバイエ決定・案B）  ※第26版：ポストと買い目の送信は、設定 little_write がオンならリトル用トークン（wpl_）でも受け付ける（ボンバイエ決定・案4。記事は wph_ のみ）  ※第25版：X のポストの置き場（posts.js。POST /api/hook/posts、管理画面「ポスト」、/api/little/posts）  ※第24版：ボートの過去結果の出口 /api/little/boat-history（boat-history.js）  ※第23版：WinTicket を使う定期処理（自動選定・競輪の取得・過去結果DB）を、自分自身へのサービス連携の fetch で動かす（定期実行は配置の指定〈東京〉が効かず、国外の拠点で動くと 477 になるため）  ※第22版：ボートの締切前オッズ（boat-odds.js）  ※第21版：競輪の過去結果DB（hist.js。Brain の CSV の取り込み、不足分の WinTicket 取得、/api/little/history）  ※第20版：トークンの照合の前に、見えない文字（ゼロ幅・改行・空白）と前後の引用符を取り除く（コピー時に2文字混ざって照合できなかったため）  ※第19版：/api/hook/ping の token_invalid に、受け取った値の頭4文字と長さだけを添える（値そのものは出さない。連携の不具合の切り分け用）  ※第18版：/api/hook/… に GET（トークンの確認だけ。連携先の登録時の確認用）  ※第17版：選手コメントをページにそのまま載せる（comment-post.js。停止は comment_post_off）  ※第16版：リトルからの記事の加筆 POST /api/hook/articles（素材と同じトークン。event_id で二重を防ぐ）  ※第15版：ボートの直前情報と前検タイム（boat-before.js）  ※第14版：自動公開の切り替え（設定 auto_publish。オンなら自動選定で作ったページをすぐ公開）  ※第13版：X 配信用サムネイル（thumb.js。/og/ページID/YYYYMMDD.png）、開催ページに og:image、robots.txt で X のカード取得だけ許可  ※第12版：/api/collector/…（GitHub Actions で読んだボートの前日予想 PDF のコメントの受け取り。収集用トークン）  ※第11版：買い目の記録・結果照合・累積の集計（bets.js。/api/hook/bets、管理画面の買い目と成績）  ※第10版：ボートの選手コメント（boat-comments.js。各場サイトから）  ※第9版：リトルが取りに来る置き場（little.js。/api/little/…、リトル用トークン）。競輪の選手コメントの取得（keirin-fetch.js 第3版）  ※第8版：天気の加筆（weather.js）。記事に加筆の行（wp_article_lines）  ※第7版：競輪の取得（keirin-fetch.js）を定期実行に、管理画面の「取得」に競輪の状況  ※第6版：競輪の開催名から場名とグレードの重なりを除く（冠の無い開催は開催名なし）  ※第5版：対象開催の自動選定（select.js）。選んだ開催は下書きでページを作り、コードも発行  ※第4版：ホーム画面に追加したときのアイコン・ファビコン（public/ に置き、静的アセットとして配信）  ※第3版：ボートの公式ダウンロードの取得（boat-fetch.js）を定期実行に。管理画面に取得の状況  ※第2版：ホームに小さくロゴ（文字で再現）
 // 構成：GitHub のリポジトリ直下に全ファイルを置き、main への push で自動デプロイ（Workers Builds）。
 //   アイコン類（public/ の中）だけは静的アセットとして配信し、それ以外のアドレスはすべてこのファイルが受け取る。
 //     /p/ページID           … 開催ページ（表のページ）。一般ユーザーが入れるのはここだけ
@@ -25,6 +25,7 @@ import { thumbPng } from './thumb.js';
 import { COMMENT_POST_SCHEMA, commentPostTick } from './comment-post.js';
 import { BOAT_BEFORE_SCHEMA, boatBeforeTick } from './boat-before.js';
 import { BOAT_ODDS_SCHEMA, boatOddsTick } from './boat-odds.js';
+import { BOAT_RESULT_SCHEMA, boatResultTick } from './boat-result.js';
 import { littleBoatHistory, littleBoatHistorySummary } from './boat-history.js';
 import { VENUE_STATS_SCHEMA, venueStatsTick, venueStats, venueBlock } from './venue-stats.js';
 import { playersBlock, scoreCandidates } from './players.js';
@@ -121,7 +122,7 @@ async function ensureSchema(env) {
   if (schemaReady) return;
   const row = await env.DB.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND (name LIKE 'wp_%' OR name LIKE 'boat_%')").first();
   const row2 = await env.DB.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name LIKE 'keirin_%'").first();
-  if (!row || row.n < 14 + COMMENT_POST_SCHEMA.length + BOAT_TABLES + BOAT_COMMENT_SCHEMA.length + BOAT_BEFORE_SCHEMA.length + BOAT_ODDS_SCHEMA.length + 2 + SELECT_SCHEMA.length + WEATHER_SCHEMA.length || !row2 || row2.n < KEIRIN_TABLES + HIST_TABLES) await env.DB.batch([...SCHEMA, ...COMMENT_POST_SCHEMA, ...BETS_SCHEMA, ...BOAT_SCHEMA, ...BOAT_COMMENT_SCHEMA, ...BOAT_BEFORE_SCHEMA, ...BOAT_ODDS_SCHEMA, ...POSTS_SCHEMA, ...VENUE_STATS_SCHEMA, ...SELECT_SCHEMA, ...KEIRIN_SCHEMA, ...HIST_SCHEMA, ...WEATHER_SCHEMA].map((q) => env.DB.prepare(q)));
+  if (!row || row.n < 14 + COMMENT_POST_SCHEMA.length + BOAT_TABLES + BOAT_COMMENT_SCHEMA.length + BOAT_BEFORE_SCHEMA.length + BOAT_ODDS_SCHEMA.length + BOAT_RESULT_SCHEMA.length + 2 + SELECT_SCHEMA.length + WEATHER_SCHEMA.length || !row2 || row2.n < KEIRIN_TABLES + HIST_TABLES) await env.DB.batch([...SCHEMA, ...COMMENT_POST_SCHEMA, ...BETS_SCHEMA, ...BOAT_SCHEMA, ...BOAT_COMMENT_SCHEMA, ...BOAT_BEFORE_SCHEMA, ...BOAT_ODDS_SCHEMA, ...BOAT_RESULT_SCHEMA, ...POSTS_SCHEMA, ...VENUE_STATS_SCHEMA, ...SELECT_SCHEMA, ...KEIRIN_SCHEMA, ...HIST_SCHEMA, ...WEATHER_SCHEMA].map((q) => env.DB.prepare(q)));
   // 後から足した列（第5版：wp_pages.origin＝'auto' は自動選定で作ったページ）
   const cols = (await env.DB.prepare("SELECT name FROM pragma_table_info('wp_pages')").all()).results.map((c) => c.name);
   if (!cols.includes('origin')) await env.DB.prepare('ALTER TABLE wp_pages ADD COLUMN origin TEXT').run();
@@ -216,6 +217,11 @@ export default {
       await prunePosts(env);      // 第28版：時事・開催のポストは届いた日の 23:59 まで
     } catch (e) {
       console.error('posts prune error:', e && e.stack ? e.stack : e);
+    }
+    try {
+      await boatResultTick(env);      // 第40版：ボートのレースごとの結果（締切の3分後から。照合より先に）
+    } catch (e) {
+      console.error('boat result error:', e && e.stack ? e.stack : e);
     }
     try {
       await settleTick(env);      // 第11版：買い目の結果照合
@@ -780,6 +786,64 @@ async function pageBets(env, page) {
     for (const r of (await env.DB.prepare('SELECT race_date, race_no, close_at FROM keirin_races WHERE venue_id = ? AND race_date >= ? AND race_date <= ?').bind(page.venue_code, page.start_date, page.end_date).all()).results)
       if (r.close_at) { const d = new Date((r.close_at + 9 * 3600) * 1000); dl.set(r.race_date + '|' + r.race_no, `${d.getUTCHours()}:${String(d.getUTCMinutes()).padStart(2, '0')}`); }
   }
+  // 第40版：締切の時刻（unix）・結果・的中の印。2026-12-09 ボンバイエ指示（締切を過ぎたら取り消し線、結果が出たら「終了」と結果・払戻、的中は朱色の○・外れは×、1日の全レースが終わったら結果一覧）
+  const dlTs = {}, results = {}, marks = {}, dayRaces = {};
+  const key = (date, no) => { const d = dayOf(page, date); return d ? d + '|' + no : null; };
+  if (page.sport === 'boat') {
+    const rs = (await env.DB.prepare('SELECT race_date, race_no, deadline, status, kimarite FROM boat_races WHERE jcd = ? AND race_date >= ? AND race_date <= ?').bind(page.venue_code, page.start_date, page.end_date).all()).results;
+    const live = new Map((await env.DB.prepare("SELECT race_date, race_no, status, order_json, payouts_json, kimarite FROM boat_live WHERE jcd = ? AND race_date >= ? AND race_date <= ? AND status IN ('done','cancelled')").bind(page.venue_code, page.start_date, page.end_date).all()).results.map((x) => [x.race_date + '|' + x.race_no, x]));
+    const kres = (await env.DB.prepare('SELECT race_date, race_no, lane, finish_pos FROM boat_results WHERE jcd = ? AND race_date >= ? AND race_date <= ? AND finish_pos IS NOT NULL').bind(page.venue_code, page.start_date, page.end_date).all()).results;
+    const kpay = (await env.DB.prepare('SELECT race_date, race_no, bet_type, combination, payout_yen, popularity FROM boat_payouts WHERE jcd = ? AND race_date >= ? AND race_date <= ? AND combination IS NOT NULL').bind(page.venue_code, page.start_date, page.end_date).all()).results;
+    for (const r of rs) {
+      const k = key(r.race_date, r.race_no);
+      if (!k) continue;
+      const d = k.split('|')[0];
+      dayRaces[d] = (dayRaces[d] || 0) + 1;
+      if (r.deadline) dlTs[k] = Math.floor(Date.parse(`${r.race_date}T${r.deadline}:00+09:00`) / 1000);
+      const lv = live.get(r.race_date + '|' + r.race_no);
+      if (r.status === 'cancelled' || (lv && lv.status === 'cancelled')) { results[k] = { cancelled: true }; continue; }
+      if (r.status === 'done') {
+        const ord = kres.filter((x) => x.race_date === r.race_date && x.race_no === r.race_no).sort((a, b) => a.finish_pos - b.finish_pos).map((x) => x.lane);
+        const pays = kpay.filter((x) => x.race_date === r.race_date && x.race_no === r.race_no);
+        if (pays.length) { results[k] = { order: ord.slice(0, 3), kimarite: r.kimarite || null, pays }; continue; }
+      }
+      if (lv) {
+        let ord = [], pays = [];
+        try { ord = JSON.parse(lv.order_json || '[]'); pays = JSON.parse(lv.payouts_json || '[]'); } catch (e) { /* 空 */ }
+        if (pays.length) results[k] = { order: ord.filter((o) => o.pos).sort((a, b) => a.pos - b.pos).map((o) => o.lane).slice(0, 3), kimarite: lv.kimarite || null, pays };
+      }
+    }
+  } else {
+    const rs = (await env.DB.prepare(`SELECT r.race_date, r.race_no, r.close_at, x.status, x.order_json, x.payouts_json, x.raw_results FROM keirin_races r
+        LEFT JOIN keirin_results x ON x.race_date = r.race_date AND x.venue_id = r.venue_id AND x.race_no = r.race_no
+        WHERE r.venue_id = ? AND r.race_date >= ? AND r.race_date <= ?`).bind(page.venue_code, page.start_date, page.end_date).all()).results;
+    const KM = (f) => (/逃/.test(f) ? '逃げ' : /捲/.test(f) ? '捲り' : /差/.test(f) ? '差し' : /マ/.test(f) ? 'マーク' : null);
+    for (const r of rs) {
+      const k = key(r.race_date, r.race_no);
+      if (!k) continue;
+      const d = k.split('|')[0];
+      dayRaces[d] = (dayRaces[d] || 0) + 1;
+      if (r.close_at) dlTs[k] = r.close_at;
+      if (r.status === 'cancelled') { results[k] = { cancelled: true }; continue; }
+      if (r.status !== 'settled') continue;
+      let ord = [], p = {}, raw = [];
+      try { ord = JSON.parse(r.order_json || '[]'); p = JSON.parse(r.payouts_json || '{}') || {}; } catch (e) { /* 空 */ }
+      try { raw = JSON.parse(r.raw_results || '[]'); } catch (e) { raw = []; }
+      const first = Array.isArray(raw) ? raw.find((x) => x && x.order === 1) : null;
+      const pays = [];
+      for (const [bt, list] of Object.entries(p)) for (const x of list || []) pays.push({ bet_type: bt, combination: x.combination, payout_yen: x.payout_yen, popularity: x.popularity });
+      results[k] = { order: ord.map((o) => o.car).slice(0, 3), kimarite: first ? KM(first.factor || '') : null, pays };
+    }
+  }
+  for (const b of (await env.DB.prepare("SELECT race_date, race_no, status FROM wp_bets WHERE page_id = ? AND late = 0 AND bet_type != 'skip'").bind(page.id).all()).results) {
+    const k = key(b.race_date, b.race_no);
+    if (!k) continue;
+    const m = marks[k] || { hit: 0, miss: 0, pend: 0 };
+    if (b.status === 'hit') m.hit++; else if (b.status === 'miss') m.miss++; else if (b.status === 'pending') m.pend++;
+    marks[k] = m;
+  }
+  const mark = {};
+  for (const [k, m] of Object.entries(marks)) mark[k] = m.hit ? 'hit' : m.pend ? null : m.miss ? 'miss' : null;
   const days = new Map();
   for (const r of rows) {
     const d = r.day_no || dayOf(page, r.race_date) || 1;
@@ -792,7 +856,7 @@ async function pageBets(env, page) {
   // 第33版：日・レースごとの締切（考察だけのレースにも出すため、買い目の有無にかかわらず）
   const deadlines = {};
   for (const [k, v] of dl) { const [date, no] = k.split('|'); const d = dayOf(page, date); if (d) deadlines[d + '|' + no] = v; }
-  return { deadlines, days: [...days.entries()].map(([day_no, races]) => ({
+  return { deadlines, dlTs, results, mark, dayRaces, sport: page.sport, days: [...days.entries()].map(([day_no, races]) => ({
     day_no,
     races: [...races.values()].sort((a, b) => a.race_no - b.race_no).map((x) => {
       if (x.list.every((y) => y.bet_type === 'skip')) return { race_no: x.race_no, deadline: x.deadline, lines: [{ label: '', text: '見送り' }] };

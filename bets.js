@@ -1,4 +1,4 @@
-// ホワイトペーパー bets.js 第2版（2026-12-08）  ※第2版：競輪の2車複・ワイドも照合（keirin-fetch.js 第4版で払戻を取る）。競輪の単勝・複勝は式が無いので受け付けない
+// ホワイトペーパー bets.js 第3版（2026-12-09）  ※第3版：ボートは競走成績（K）より先に、レースごとの結果ページの値（boat_live）でも照合  ※第2版（2026-12-08）  ※第2版：競輪の2車複・ワイドも照合（keirin-fetch.js 第4版で払戻を取る）。競輪の単勝・複勝は式が無いので受け付けない
 // 買い目の記録・結果照合（的中判定）・累積の集計（構想書 5-1・5-2）。
 //   入口：① lhh（リトル）からのフック POST /api/hook/bets（素材と同じトークン）② 管理画面からの手入力。どちらも同じ形で保存する。
 //   買い目の各行に、生成時点の属性（pattern と attrs）を必ず持たせる。場・日次・グレード・帯・レース種別・級・車立て（艇数）はこちらで付ける。
@@ -145,14 +145,27 @@ export async function settleTick(env) {
       have = new Set(Object.keys(p));      // 払戻を取っている式（無い式は照合しない）
       for (const [bt, list] of Object.entries(p)) for (const x of list || []) wins.push({ bet_type: bt, combination: x.combination, payout_yen: x.payout_yen, popularity: x.popularity });
     } else {
-      const r = await env.DB.prepare('SELECT status FROM boat_races WHERE race_date = ? AND jcd = ? AND race_no = ?').bind(k.race_date, k.venue_code, k.race_no).first();
-      if (!r || r.status === 'scheduled') continue;
+      let r = await env.DB.prepare('SELECT status FROM boat_races WHERE race_date = ? AND jcd = ? AND race_no = ?').bind(k.race_date, k.venue_code, k.race_no).first();
+      // 第3版：競走成績（K）がまだのときは、レースごとの結果ページから取った boat_live を使う（boat-result.js）
+      if (!r || r.status === 'scheduled') {
+        const lv = await env.DB.prepare("SELECT status, order_json, payouts_json FROM boat_live WHERE race_date = ? AND jcd = ? AND race_no = ? AND status IN ('done','cancelled')").bind(k.race_date, k.venue_code, k.race_no).first().catch(() => null);
+        if (!lv) continue;
+        cancelled = lv.status === 'cancelled';
+        let pays = [], order = [];
+        try { pays = JSON.parse(lv.payouts_json || '[]') || []; order = JSON.parse(lv.order_json || '[]') || []; } catch (e) { /* 読めなければ空 */ }
+        if (!cancelled && !pays.length) continue;
+        ready = true;
+        wins = pays;
+        voidNos = order.filter((o) => !o.pos && /[ＦＬ欠FL]/.test(o.mark || '')).map((o) => o.lane);
+      }
+      if (ready) { /* boat_live で照合 */ } else {
       cancelled = r.status === 'cancelled';
       const pays = (await env.DB.prepare('SELECT bet_type, combination, payout_yen, popularity FROM boat_payouts WHERE race_date = ? AND jcd = ? AND race_no = ? AND combination IS NOT NULL').bind(k.race_date, k.venue_code, k.race_no).all()).results;
       if (!cancelled && !pays.length) continue;      // 払戻がまだ入っていない
       ready = true;
       wins = pays;
       voidNos = (await env.DB.prepare("SELECT lane FROM boat_results WHERE race_date = ? AND jcd = ? AND race_no = ? AND status IN ('absent','flying','late')").bind(k.race_date, k.venue_code, k.race_no).all()).results.map((x) => x.lane);
+      }
     }
     if (!ready) continue;
     const bets = (await env.DB.prepare("SELECT * FROM wp_bets WHERE status = 'pending' AND sport = ? AND venue_code = ? AND race_date = ? AND race_no = ?").bind(k.sport, k.venue_code, k.race_date, k.race_no).all()).results;
