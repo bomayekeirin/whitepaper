@@ -1,4 +1,4 @@
-// ホワイトペーパー page.js 第12版（2026-12-09）  ※第12版：記録した買い目（wp_bets）を日ごとの「買い目」として出す（解除前は黒塗り。中身は HTML に入れない）  ※第11版：前の版で作ったコメント記事の見出し（「選手コメント（前検日）」など）も新しい呼び方で出す  ※第10版：出場選手を3列に（得点の高い順に左上から下へ、次の列へ）  ※第9版：コンテンツの大見出し（バンク情報・出場選手・選手コメントなど）はいつも出し、大見出しだけ下線。選手コメントは大見出し「前検日選手コメント」等の下にレースごとの「1R」。競走得点の小数点以下をさらに小さく  ※第8版：バンク情報の下に「出場選手」（級ごとの中見出し、名前の右に競走得点を小さく、2列で縦に並べる）  ※第7版：冒頭に場の基本情報（バンク情報／水面情報。開くたびにその時点の値で作り、保存しない。ボンバイエ指示の統一事項）  ※第6版：①車番と選手名を少し太く（500。選手コメントの行は自動、ほかの記事は［太］…［／太］）②文字量が多いときは、開いた直後の引きを強くし、紙の周りの白い余白も見えるようにする（ボンバイエ指示）  ※第5版：ズームの吸着（読める倍率の近くで指を離すと、近い段が画面の中央に収まるよう横位置を合わせる）  ※第4版：書体を Noto Sans Mono（英数字）＋Noto Sans JP（日本語）に（「Noto Sans Mono JP」は配布されておらず読み込めていなかった）。og:image  ※第3版：加筆の行（行ごとに加筆時刻）  ※第2版：アイコンの指定
+// ホワイトペーパー page.js 第13版（2026-12-09）  ※第13版：買い目はレースごとに段を分け「○R 投票締切 H:MM」（○R と時刻は中太）、式ごとに1行で圧縮表記  ※第12版：記録した買い目（wp_bets）を日ごとの「買い目」として出す（解除前は黒塗り。中身は HTML に入れない）  ※第11版：前の版で作ったコメント記事の見出し（「選手コメント（前検日）」など）も新しい呼び方で出す  ※第10版：出場選手を3列に（得点の高い順に左上から下へ、次の列へ）  ※第9版：コンテンツの大見出し（バンク情報・出場選手・選手コメントなど）はいつも出し、大見出しだけ下線。選手コメントは大見出し「前検日選手コメント」等の下にレースごとの「1R」。競走得点の小数点以下をさらに小さく  ※第8版：バンク情報の下に「出場選手」（級ごとの中見出し、名前の右に競走得点を小さく、2列で縦に並べる）  ※第7版：冒頭に場の基本情報（バンク情報／水面情報。開くたびにその時点の値で作り、保存しない。ボンバイエ指示の統一事項）  ※第6版：①車番と選手名を少し太く（500。選手コメントの行は自動、ほかの記事は［太］…［／太］）②文字量が多いときは、開いた直後の引きを強くし、紙の周りの白い余白も見えるようにする（ボンバイエ指示）  ※第5版：ズームの吸着（読める倍率の近くで指を離すと、近い段が画面の中央に収まるよう横位置を合わせる）  ※第4版：書体を Noto Sans Mono（英数字）＋Noto Sans JP（日本語）に（「Noto Sans Mono JP」は配布されておらず読み込めていなかった）。og:image  ※第3版：加筆の行（行ごとに加筆時刻）  ※第2版：アイコンの指定
 // 開催ページ（表のページ）の HTML を作る。白背景・文字だけ・等幅。
 //   ・黒塗りの中身は、解除されていない人には HTML に入れない（長さだけ合わせた伏せ字を置く）
 //   ・ページの変更は加筆だけ。記事ごとに、公開後に足したものは「H:MM（加筆済み）」を付ける
@@ -110,7 +110,7 @@ export function renderPage(p) {
     body: p.players.groups.map((g) => [g.label, ...Array(Math.ceil(g.items.length / 3)).fill('x')].join('\n')).join('\n\n') });
   // 第12版：日ごとの買い目（その日の記事の後ろ）
   const betArts = (p.bets || []).map((d) => ({ id: 'b' + d.day_no, day_no: d.day_no, kind: 'bets', title: '買い目', races: d.races, created_at: 0,
-    body: d.races.map((r) => r.race_no + 'R ' + r.text).join('\n') }));
+    body: d.races.map((r) => [r.race_no + 'R 投票締切', ...r.lines.map((l) => l.label + ' ' + l.text)].join('\n')).join('\n\n') }));
   const all = [...head, ...articles, ...betArts];
   const { rows, width, height } = layout(all, page.days, lines);
   // 第6版：開いた直後の見え方。中身が縦に長いときは、紙（キャンバス）全体が縦長の画面に収まるまで引き、周りに白い余白を残す
@@ -124,7 +124,9 @@ export function renderPage(p) {
   const art = (a, prev) => {
     if (a.kind === 'bets') {
       const red = (t) => '<span class="redact">' + '&nbsp;'.repeat(Math.max(4, [...t].reduce((n, ch) => n + (/[ -~]/.test(ch) ? 1 : 2), 0))) + '</span>';
-      return `<article id="ab${a.day_no}">${H2(a.title)}<p>${a.races.map((r) => `<span class="n">${r.race_no}R</span>　${unlocked ? numWrap(esc(r.text)) : red(r.text)}`).join('<br>')}</p></article>`;
+      const rh = (r) => `<b class="b">${r.race_no}R</b>　投票締切${r.deadline ? ` <b class="b">${esc(r.deadline)}</b>` : ''}`;
+      const ln = (l) => (l.label ? esc(l.label) + ' ' : '') + (unlocked ? numWrap(esc(l.text)) : red(l.text));
+      return `<article id="ab${a.day_no}">${H2(a.title)}${a.races.map((r) => `<p class="bt">${rh(r)}<br>${r.lines.map(ln).join('<br>')}</p>`).join('')}</article>`;
     }
     if (a.kind === 'players') {
       return `<article id="ap0">${H2(a.title)}${a.groups.map((g) => `<h3>${esc(g.label)}</h3><ul class="pl">${g.items.map((x) => `<li><b class="b">${esc(x.name)}</b>${x.score != null ? scoreHtml(x.score) : ''}</li>`).join('')}</ul>`).join('')}</article>`;
@@ -182,6 +184,7 @@ ul.pl{list-style:none;margin:0 0 8px;padding:0;columns:3;column-gap:14px;column-
 ul.pl li{font-size:14px;line-height:1.95;break-inside:avoid;white-space:nowrap}
 .sc{font-size:11px;font-weight:400;margin-left:2px}
 .sd{font-size:8px}
+p.bt{margin:0 0 16px}
 .u{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:6px}
 h3 .add{font-weight:300;font-size:13px;letter-spacing:0;margin-left:6px}
 .redact{background:#111;color:#111;padding:2px 0;user-select:none}
