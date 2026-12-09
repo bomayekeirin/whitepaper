@@ -100,7 +100,7 @@ export function venueBlock(sport, venue, stats) {
     if (v.kimarite2) L.push(`2着の決まり手 ${pct(v.kimarite2, ['逃げ', '捲り', '差し', 'マーク'])}`);
     if (stats && stats.tri_n) L.push(`3連単 平均${yen(stats.tri_avg)}　万車券${stats.tri_10k_rate}%（${stats.from.slice(0, 7).replace('-', '.')}〜 ${stats.tri_n.toLocaleString('en-US')}レース）`);
     if (v.page_note) L.push(v.page_note);
-    return { title: `${v.name}競輪場 バンク情報`, body: L.join('\n') };
+    return { title: 'バンク情報', body: L.join('\n') };   // 2026-12-10：場の名前は付けない（ボンバイエ指示）
   }
   L.push(`${v.pref}　水質 ${v.water}　干満差 ${v.tide}`);
   if (v.record) L.push(`レコード ${v.record}`);
@@ -113,5 +113,5 @@ export function venueBlock(sport, venue, stats) {
   }
   const rec = v.official_recent;
   if (rec && rec.course && rec.course['1']) L.push(`直近3か月の1コース1着率 ${rec.course['1'].rate['1着']}%（公式 ${rec.period[0].slice(5)}〜${rec.period[1].slice(5)}）`);
-  return { title: `ボートレース${v.name} 水面情報`, body: L.join('\n') };
+  return { title: '水面情報', body: L.join('\n') };
 }
