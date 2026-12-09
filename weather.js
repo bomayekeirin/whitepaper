@@ -1,4 +1,4 @@
-// ホワイトペーパー weather.js 第2版（2026-12-08）
+// ホワイトペーパー weather.js 第3版（2026-12-09）  ※第3版：1Rの4時間前から1Rの時刻の予報（wp_weather_ahead、リトルの束の weather.ahead）  ※第2版（2026-12-08）
 // 天気ブロック（構造取得・AI不要）。Open-Meteo の予報を、各レースの発走（ボートは締切予定）の30分前に1行ずつ加筆する。
 //   書式（2026-12-08 ボンバイエ決定：1レース1行で下に加筆）：
 //     1R 15:15 曇 降水20% 風2.5m 北西（14:45加筆済み）
@@ -124,6 +124,8 @@ export const WEATHER_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS wp_weather_done ( page_id TEXT NOT NULL, race_date TEXT NOT NULL, race_no INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (page_id, race_date, race_no) )`,
   `CREATE TABLE IF NOT EXISTS wp_weather_cache ( key TEXT PRIMARY KEY, fetched_at INTEGER NOT NULL, json TEXT NOT NULL )`,
   // レースごとの天気（数値）。リトルへ渡す用。rel: head / tail / cross / indoor / null
+  // 第3版：レースの4時間前からの予報（リトルの買い目用）。1時間ごとに取り直して新しい値で上書き。first_at＝初めて入れた時刻
+  `CREATE TABLE IF NOT EXISTS wp_weather_ahead ( sport TEXT NOT NULL, venue_code TEXT NOT NULL, race_date TEXT NOT NULL, race_no INTEGER NOT NULL, race_at INTEGER NOT NULL, wmo INTEGER, sky TEXT, pop INTEGER, mm REAL, ws REAL, wd INTEGER, dir TEXT, rel TEXT, rel_text TEXT, first_at INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (sport, venue_code, race_date, race_no) )`,
   `CREATE TABLE IF NOT EXISTS wp_weather_races ( sport TEXT NOT NULL, venue_code TEXT NOT NULL, race_date TEXT NOT NULL, race_no INTEGER NOT NULL, race_at INTEGER NOT NULL, wmo INTEGER, sky TEXT, pop INTEGER, mm REAL, ws REAL, wd INTEGER, dir TEXT, rel TEXT, rel_text TEXT, page_id TEXT, at INTEGER NOT NULL, PRIMARY KEY (sport, venue_code, race_date, race_no) )`,
 ];
 
@@ -238,6 +240,39 @@ export async function weatherTick(env) {
         .bind(page.sport, page.venue_code, today, r.race_no, r.ts, f.code ?? null, weatherText(f.code), Number.isFinite(f.pop) ? Math.round(f.pop) : null, Number.isFinite(f.mm) ? f.mm : null,
           Number.isFinite(f.ws) ? f.ws : null, Number.isFinite(f.wd) ? Math.round(f.wd) : null, dirText(f.wd) || null, rel, relText(page.sport, rel), page.id, t));
       stmts.push(env.DB.prepare('INSERT OR IGNORE INTO wp_weather_done (page_id, race_date, race_no, at) VALUES (?, ?, ?, ?)').bind(page.id, today, r.race_no, t));
+    }
+    if (stmts.length) await env.DB.batch(stmts);
+  }
+}
+
+// 第3版：全日程、各レースの4時間前から、そのレースの時刻の予報を wp_weather_ahead に入れる（2026-12-09 ボンバイエ指示。リトルが天候を知って買い目を出すため）
+//   1Rの分だけ。1Rの4時間前から入れる。ページには出さない（ページの天気は今までどおり30分前の1行）。発走（締切）まで1時間ごとに取り直す
+export async function weatherAheadTick(env) {
+  const off = await env.DB.prepare("SELECT value FROM wp_settings WHERE name = 'weather_off'").first();
+  if (off && off.value === '1') return;
+  const t = now(), today = jstDate(t);
+  const pages = (await env.DB.prepare("SELECT * FROM wp_pages WHERE status != 'closed' AND start_date <= ? AND end_date >= ? AND venue_code IS NOT NULL").bind(today, today).all()).results;
+  for (const page of pages) {
+    const races = await racesOf(env, page, today);
+    if (!races.length) continue;
+    const have = new Map((await env.DB.prepare('SELECT race_no, at, first_at FROM wp_weather_ahead WHERE sport = ? AND venue_code = ? AND race_date = ?').bind(page.sport, page.venue_code, today).all()).results.map((r) => [r.race_no, r]));
+    // 1R の4時間前になったら、1R の時刻の予報を入れる（ボンバイエ「1Rだけでいい」「1Rの時間帯の予報」）
+    const first = Math.min(...races.map((r) => r.ts));
+    if (t < first - 4 * 3600) continue;
+    // ボンバイエ「1Rの時間帯の予報」：入れるのは1Rの分だけ
+    const due = races.filter((r) => r.ts === first && t < r.ts && (!have.has(r.race_no) || have.get(r.race_no).at < t - 3600));
+    if (!due.length) continue;
+    const h = await forecast(env, page.sport, page.venue_code);
+    if (!h) continue;
+    const stmts = [];
+    for (const r of due) {
+      const f = pick(h, r.ts);
+      if (!f) continue;
+      const rel = windRel(page.sport, page.venue_code, f.wd, f.ws);
+      const first = have.has(r.race_no) ? have.get(r.race_no).first_at : t;
+      stmts.push(env.DB.prepare('INSERT OR REPLACE INTO wp_weather_ahead (sport, venue_code, race_date, race_no, race_at, wmo, sky, pop, mm, ws, wd, dir, rel, rel_text, first_at, at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+        .bind(page.sport, page.venue_code, today, r.race_no, r.ts, f.code ?? null, weatherText(f.code), Number.isFinite(f.pop) ? Math.round(f.pop) : null, Number.isFinite(f.mm) ? f.mm : null,
+          Number.isFinite(f.ws) ? f.ws : null, Number.isFinite(f.wd) ? Math.round(f.wd) : null, dirText(f.wd) || null, rel, relText(page.sport, rel), first, t));
     }
     if (stmts.length) await env.DB.batch(stmts);
   }
