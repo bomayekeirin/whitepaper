@@ -1,4 +1,4 @@
-// ホワイトペーパー page.js 第5版（2026-12-08）  ※第5版：ズームの吸着（読める倍率の近くで指を離すと、近い段が画面の中央に収まるよう横位置を合わせる）  ※第4版：書体を Noto Sans Mono（英数字）＋Noto Sans JP（日本語）に（「Noto Sans Mono JP」は配布されておらず読み込めていなかった）。og:image  ※第3版：加筆の行（行ごとに加筆時刻）  ※第2版：アイコンの指定
+// ホワイトペーパー page.js 第6版（2026-12-09）  ※第6版：①車番と選手名を少し太く（500。選手コメントの行は自動、ほかの記事は［太］…［／太］）②文字量が多いときは、開いた直後の引きを強くし、紙の周りの白い余白も見えるようにする（ボンバイエ指示）  ※第5版：ズームの吸着（読める倍率の近くで指を離すと、近い段が画面の中央に収まるよう横位置を合わせる）  ※第4版：書体を Noto Sans Mono（英数字）＋Noto Sans JP（日本語）に（「Noto Sans Mono JP」は配布されておらず読み込めていなかった）。og:image  ※第3版：加筆の行（行ごとに加筆時刻）  ※第2版：アイコンの指定
 // 開催ページ（表のページ）の HTML を作る。白背景・文字だけ・等幅。
 //   ・黒塗りの中身は、解除されていない人には HTML に入れない（長さだけ合わせた伏せ字を置く）
 //   ・ページの変更は加筆だけ。記事ごとに、公開後に足したものは「H:MM（加筆済み）」を付ける
@@ -18,14 +18,22 @@ export const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').repl
 // 数字（レース番号・買い目・時刻など）は 400 の太さ。本文は 300
 const numWrap = (s) => s.replace(/([0-9][0-9,.:\/=\-]*)(R?)/g, '<span class="n">$1$2</span>');
 
+// 第6版：車番と選手名を少し太く。選手コメントの行は行頭の「車番 名前」を自動で、ほかの記事は［太］…［／太］で囲んだところ
+const EMPH_LEAD = /^(\d{1,2} [^（　<\n]+)/;
+const emphLead = (html) => html.replace(EMPH_LEAD, '<b class="b">$1</b>');
+const emphMark = (html) => html.replace(/［太］([\s\S]*?)［／太］/g, '<b class="b">$1</b>');
+
 // 記事本文の書式：
 //   ［黒］…［／黒］  … 黒塗り（解除前は中身を出さない）。中身は secrets に分けて持ち、本文には ⟦番号⟧ だけを置く
 //   空行で段落を分ける。行頭が「＞」の行は選手コメントの引用（独立行）
-export function renderBody(body, secrets, unlocked) {
+//   ［太］…［／太］ … 少し太く（車番・選手名など）
+export function renderBody(body, secrets, unlocked, kind) {
   const paras = String(body || '').split(/\n{2,}/);
   return paras.map((p) => {
     const quote = /^＞/.test(p);
-    let html = esc(quote ? p.replace(/^＞\s*/, '') : p).replace(/\n/g, '<br>');
+    let html = esc(quote ? p.replace(/^＞\s*/, '') : p);
+    if (kind === 'comment' && quote) html = emphLead(html);
+    html = emphMark(html).replace(/\n/g, '<br>');
     html = numWrap(html);
     html = html.replace(/⟦<span class="n">(\d+)<\/span>⟧|⟦(\d+)⟧/g, (m, a, b) => {
       const idx = Number(a || b);
@@ -78,7 +86,10 @@ function layout(articles, days, lines) {
     n += g.cols.length;
   }
   const maxCols = Math.max(3, ...rows.map((r) => r.reduce((x, g) => x + g.cols.length, 0)));
-  return { rows, width: PAD_X * 2 + maxCols * COL_W + (maxCols - 1) * COL_GAP };
+  // 第6版：中身の高さの見積もり（開いた直後の引きの強さを決めるため）
+  const rowH = rows.map((r) => Math.max(0, ...r.flatMap((g) => g.cols.map((c) => c.reduce((h, a) => h + estimateHeight(a, (lines.get(a.id) || []).length), 0)))));
+  const height = 56 + 140 + 110 + rowH.reduce((x, h) => x + h + 80, 0);
+  return { rows, width: PAD_X * 2 + maxCols * COL_W + (maxCols - 1) * COL_GAP, height };
 }
 
 const hm = (ts) => {
@@ -89,13 +100,18 @@ const hm = (ts) => {
 export function renderPage(p) {
   const { page, articles, secrets, unlocked, faxLeft, opsCode, ogImage } = p;
   const lines = p.lines || new Map();
-  const { rows, width } = layout(articles, page.days, lines);
+  const { rows, width, height } = layout(articles, page.days, lines);
+  // 第6版：開いた直後の見え方。中身が縦に長いときは、紙（キャンバス）全体が縦長の画面に収まるまで引き、周りに白い余白を残す
+  //   画面の縦横比はスマホの縦持ち（およそ 9:19.5）を目安に、紙の高さの 0.55 倍を表示の幅にする。少なくとも紙の幅の 1.12 倍（左右に白を残す）
+  //   ブラウザの既定の最小倍率（0.25 前後）では大きい紙が収まらないため、minimum-scale を小さく指定する（ズームは止めない）
+  const viewW = Math.max(Math.round(width * 1.12), Math.ceil(height * 0.55));
+  const sideM = Math.floor((viewW - width) / 2);
   const art = (a) => {
     const sec = secrets.get(a.id) || new Map();
     const added = page.published_at && a.created_at > page.published_at ? `<span class="add">（${hm(a.created_at)}加筆済み）</span>` : '';
     // 加筆の行（天気など）：1行ごとに加筆した時刻を付ける
-    const ls = (lines.get(a.id) || []).map((l) => `${numWrap(esc(l.text))}<span class="add">（${hm(l.created_at)}加筆済み）</span>`).join('<br>');
-    return `<article id="a${a.id}">${a.title ? `<h2>${numWrap(esc(a.title))}${added}</h2>` : added ? `<p>${added}</p>` : ''}${a.body ? renderBody(a.body, sec, unlocked) : ''}${ls ? `<p>${ls}</p>` : ''}</article>`;
+    const ls = (lines.get(a.id) || []).map((l) => `${numWrap(a.kind === 'comment' ? emphLead(esc(l.text)) : emphMark(esc(l.text)))}<span class="add">（${hm(l.created_at)}加筆済み）</span>`).join('<br>');
+    return `<article id="a${a.id}">${a.title ? `<h2>${numWrap(esc(a.title))}${added}</h2>` : added ? `<p>${added}</p>` : ''}${a.body ? renderBody(a.body, sec, unlocked, a.kind) : ''}${ls ? `<p>${ls}</p>` : ''}</article>`;
   };
   const body = rows.map((r) => `<div class="row">${r.map((g) => `<section class="day" id="d${g.day}">${g.cols.map((c) => `<div class="col">${c.map(art).join('')}</div>`).join('')}</section>`).join('')}</div>`).join('');
   const lock = unlocked ? '' : `<form class="key" id="key" autocomplete="off"><label>コード <input id="kc" inputmode="numeric" pattern="[0-9]*" maxlength="4" size="4"></label> <button>入力</button> <span id="km"></span></form>`;
@@ -103,17 +119,18 @@ export function renderPage(p) {
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=${width}, maximum-scale=10">
+<meta name="viewport" content="width=${viewW}, minimum-scale=0.05, maximum-scale=10">
 <meta name="robots" content="noindex">
 <link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="manifest" href="/manifest.webmanifest">
 <title>${esc(faxLeft)}</title>
 ${ogImage ? `<meta property="og:title" content="White Paper"><meta property="og:image" content="${esc(ogImage)}"><meta property="og:image:width" content="1280"><meta property="og:image:height" content="720"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${esc(ogImage)}">` : ''}
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Mono:wght@300;400;600&family=Noto+Sans+JP:wght@300;400;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Mono:wght@300;400;500;600&family=Noto+Sans+JP:wght@300;400;500;600&display=swap" rel="stylesheet">
 <style>
 html,body{margin:0;padding:0;background:#fff}
 body{font-family:"Noto Sans Mono","Noto Sans JP","Osaka-Mono",monospace;font-weight:300;color:#111;-webkit-text-size-adjust:100%}
-.canvas{width:${width}px;padding:56px ${PAD_X}px 140px;box-sizing:border-box}
+.canvas{width:${width}px;padding:56px ${PAD_X}px 140px;box-sizing:border-box;margin:${Math.max(sideM, 0)}px 0 ${Math.max(sideM, 0)}px ${Math.max(sideM, 0)}px}
+body{min-width:${viewW}px}
 .faxhead{display:flex;justify-content:space-between;align-items:baseline;font-size:15px;letter-spacing:.02em;margin-bottom:20px;white-space:nowrap}
 .faxhead .code{font-weight:400}
 .key{font-size:14px;margin:0 0 44px}
@@ -129,6 +146,7 @@ p .add{font-weight:300;font-size:13px;letter-spacing:0;margin-left:2px}
 p{font-size:14px;line-height:1.95;margin:0 0 13px}
 p.q{padding-left:1em}
 .n{font-weight:400}
+.b,.b .n{font-weight:500}
 .redact{background:#111;color:#111;padding:2px 0;user-select:none}
 </style>
 </head>
