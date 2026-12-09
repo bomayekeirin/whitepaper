@@ -1,4 +1,4 @@
-// ホワイトペーパー page.js 第8版（2026-12-09）  ※第8版：バンク情報の下に「出場選手」（級ごとの中見出し、名前の右に競走得点を小さく、2列で縦に並べる）  ※第7版：冒頭に場の基本情報（バンク情報／水面情報。開くたびにその時点の値で作り、保存しない。ボンバイエ指示の統一事項）  ※第6版：①車番と選手名を少し太く（500。選手コメントの行は自動、ほかの記事は［太］…［／太］）②文字量が多いときは、開いた直後の引きを強くし、紙の周りの白い余白も見えるようにする（ボンバイエ指示）  ※第5版：ズームの吸着（読める倍率の近くで指を離すと、近い段が画面の中央に収まるよう横位置を合わせる）  ※第4版：書体を Noto Sans Mono（英数字）＋Noto Sans JP（日本語）に（「Noto Sans Mono JP」は配布されておらず読み込めていなかった）。og:image  ※第3版：加筆の行（行ごとに加筆時刻）  ※第2版：アイコンの指定
+// ホワイトペーパー page.js 第9版（2026-12-09）  ※第9版：コンテンツの大見出し（バンク情報・出場選手・選手コメントなど）はいつも出し、大見出しだけ下線。選手コメントは大見出し「前検日選手コメント」等の下にレースごとの「1R」。競走得点の小数点以下をさらに小さく  ※第8版：バンク情報の下に「出場選手」（級ごとの中見出し、名前の右に競走得点を小さく、2列で縦に並べる）  ※第7版：冒頭に場の基本情報（バンク情報／水面情報。開くたびにその時点の値で作り、保存しない。ボンバイエ指示の統一事項）  ※第6版：①車番と選手名を少し太く（500。選手コメントの行は自動、ほかの記事は［太］…［／太］）②文字量が多いときは、開いた直後の引きを強くし、紙の周りの白い余白も見えるようにする（ボンバイエ指示）  ※第5版：ズームの吸着（読める倍率の近くで指を離すと、近い段が画面の中央に収まるよう横位置を合わせる）  ※第4版：書体を Noto Sans Mono（英数字）＋Noto Sans JP（日本語）に（「Noto Sans Mono JP」は配布されておらず読み込めていなかった）。og:image  ※第3版：加筆の行（行ごとに加筆時刻）  ※第2版：アイコンの指定
 // 開催ページ（表のページ）の HTML を作る。白背景・文字だけ・等幅。
 //   ・黒塗りの中身は、解除されていない人には HTML に入れない（長さだけ合わせた伏せ字を置く）
 //   ・ページの変更は加筆だけ。記事ごとに、公開後に足したものは「H:MM（加筆済み）」を付ける
@@ -113,17 +113,27 @@ export function renderPage(p) {
   //   ブラウザの既定の最小倍率（0.25 前後）では大きい紙が収まらないため、minimum-scale を小さく指定する（ズームは止めない）
   const viewW = Math.max(Math.round(width * 1.12), Math.ceil(height * 0.55));
   const sideM = Math.floor((viewW - width) / 2);
-  const art = (a) => {
+  // 第9版：競走得点は小数点以下をさらに小さく
+  const scoreHtml = (v) => { const [i, d] = Number(v).toFixed(2).split('.'); return `<span class="sc">（${i}<span class="sd">.${d}</span>）</span>`; };
+  const H2 = (t, added = '') => `<h2><span class="u">${numWrap(esc(t))}</span>${added}</h2>`;
+  const art = (a, prev) => {
     if (a.kind === 'players') {
-      return `<article id="ap0"><h2>${esc(a.title)}</h2>${a.groups.map((g) => `<h3>${esc(g.label)}</h3><ul class="pl">${g.items.map((x) => `<li><b class="b">${esc(x.name)}</b>${x.score != null ? `<span class="sc">（${esc(Number(x.score).toFixed(2))}）</span>` : ''}</li>`).join('')}</ul>`).join('')}</article>`;
+      return `<article id="ap0">${H2(a.title)}${a.groups.map((g) => `<h3>${esc(g.label)}</h3><ul class="pl">${g.items.map((x) => `<li><b class="b">${esc(x.name)}</b>${x.score != null ? scoreHtml(x.score) : ''}</li>`).join('')}</ul>`).join('')}</article>`;
     }
     const sec = secrets.get(a.id) || new Map();
     const added = page.published_at && a.created_at > page.published_at ? `<span class="add">（${hm(a.created_at)}加筆済み）</span>` : '';
     // 加筆の行（天気など）：1行ごとに加筆した時刻を付ける
     const ls = (lines.get(a.id) || []).map((l) => `${numWrap(a.kind === 'comment' ? emphLead(esc(l.text)) : emphMark(esc(l.text)))}<span class="add">（${hm(l.created_at)}加筆済み）</span>`).join('<br>');
-    return `<article id="a${a.id}">${a.title ? `<h2>${numWrap(esc(a.title))}${added}</h2>` : added ? `<p>${added}</p>` : ''}${a.body ? renderBody(a.body, sec, unlocked, a.kind) : ''}${ls ? `<p>${ls}</p>` : ''}</article>`;
+    // 選手コメント：見出し「1R 前検日選手コメント」を、大見出し「前検日選手コメント」（同じ大見出しが続くあいだは1回）と中見出し「1R」に分ける
+    const cm = a.kind === 'comment' && a.title ? /^(\d+R)\s+(.+)$/.exec(a.title) : null;
+    if (cm) {
+      const pm = prev && prev.kind === 'comment' && prev.title ? /^(\d+R)\s+(.+)$/.exec(prev.title) : null;
+      const big = pm && pm[2] === cm[2] ? '' : H2(cm[2]);
+      return `<article id="a${a.id}">${big}<h3>${numWrap(esc(cm[1]))}${added}</h3>${a.body ? renderBody(a.body, sec, unlocked, a.kind) : ''}${ls ? `<p>${ls}</p>` : ''}</article>`;
+    }
+    return `<article id="a${a.id}">${a.title ? H2(a.title, added) : added ? `<p>${added}</p>` : ''}${a.body ? renderBody(a.body, sec, unlocked, a.kind) : ''}${ls ? `<p>${ls}</p>` : ''}</article>`;
   };
-  const body = rows.map((r) => `<div class="row">${r.map((g) => `<section class="day" id="d${g.day}">${g.cols.map((c) => `<div class="col">${c.map(art).join('')}</div>`).join('')}</section>`).join('')}</div>`).join('');
+  const body = rows.map((r) => `<div class="row">${r.map((g) => `<section class="day" id="d${g.day}">${g.cols.map((c) => `<div class="col">${c.map((a, i) => art(a, c[i - 1])).join('')}</div>`).join('')}</section>`).join('')}</div>`).join('');
   const lock = unlocked ? '' : `<form class="key" id="key" autocomplete="off"><label>コード <input id="kc" inputmode="numeric" pattern="[0-9]*" maxlength="4" size="4"></label> <button>入力</button> <span id="km"></span></form>`;
   return `<!DOCTYPE html>
 <html lang="ja">
@@ -161,6 +171,9 @@ h3{font-weight:600;font-size:16px;margin:18px 0 8px;letter-spacing:.04em}
 ul.pl{list-style:none;margin:0 0 8px;padding:0;columns:2;column-gap:28px;column-fill:balance}
 ul.pl li{font-size:14px;line-height:1.95;break-inside:avoid;white-space:nowrap}
 .sc{font-size:11px;font-weight:400;margin-left:2px}
+.sd{font-size:8px}
+.u{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:6px}
+h3 .add{font-weight:300;font-size:13px;letter-spacing:0;margin-left:6px}
 .redact{background:#111;color:#111;padding:2px 0;user-select:none}
 </style>
 </head>
