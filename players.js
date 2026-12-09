@@ -1,4 +1,4 @@
-// ホワイトペーパー players.js 第3版（2026-12-09）  ※第3版：競走得点の候補を広げる（名前を問わず、小数のある 20〜150 の数値の項目。入れ子も）。本番の高知で score・point を含む項目が見つからず得点が出なかったため。管理画面で項目を選んで固定する  ※第2版：ボートも（級別 A1・A2・B1・B2 ごとに、名前の右に全国勝率。番組表の値）
+// ホワイトペーパー players.js 第4版（2026-12-09）  ※第4版：競走得点は record.racePoint をはじめから使う（ボンバイエ確認済み）。設定で別の項目に変えられる  ※旧：第3版（2026-12-09）  ※第3版：競走得点の候補を広げる（名前を問わず、小数のある 20〜150 の数値の項目。入れ子も）。本番の高知で score・point を含む項目が見つからず得点が出なかったため。管理画面で項目を選んで固定する  ※第2版：ボートも（級別 A1・A2・B1・B2 ごとに、名前の右に全国勝率。番組表の値）
 // 開催ページの冒頭（バンク情報の下）に置く「出場選手」。競輪だけ。AI は使わない。
 //   選手：その開催の出走表（keirin_entries）に載った選手。全レースで欠場の選手は除く
 //   級：出たレースの級（WinTicket のレースの class「S級」「A級」「L級」。L級はガールズ）
@@ -68,7 +68,7 @@ export async function playersBlock(env, page) {
   ).bind(page.venue_code, page.start_date, page.end_date).all()).results;
   if (!rows.length) return null;
   const fixed = await env.DB.prepare("SELECT value FROM wp_settings WHERE name = 'keirin_score_key'").first();
-  const fixedKey = fixed && fixed.value ? fixed.value : null;
+  const fixedKey = fixed && fixed.value ? fixed.value : 'record.racePoint';   // 2026-12-09 ボンバイエ確認：racePoint が WinTicket の競走得点
   const by = new Map();
   let usedKey = null;
   for (const r of rows) {
