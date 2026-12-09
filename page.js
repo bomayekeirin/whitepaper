@@ -1,4 +1,4 @@
-// ホワイトペーパー page.js 第28版（2026-12-10）  ※第28版：左の情報の列＋右の日ごとの帯（新しい日が上、黒い区切り線と見出し、見出しは倍率で大きさを変える）  ※第27版：返還艇・欠車と返還額を結果の行に、全部返還は×を付けない  ※第26版：競輪のコメントの右の列には大見出しを出さない、コメントのレース番号を18px  ※第25版：選手コメントはボート1列・競輪2列  ※第24版：「終了　結果 1-5-3 ×」、○×を18pxに  ※第23版：同じレースの考察は新しい1本だけ出す  ※第22版：的中の印は2行目の着順の右（的中なら払戻額も）、決まり手と買い目の下の払戻は出さない  ※第21版：考察と買い目のレースの見出しを2段に（「○R　S級 初日特選」太字・○R は20px／「投票締切 H:MM　終了　1-4-3 逃げ」）  ※第20版：締切後の取り消し線・「終了」・結果と払戻・的中の印（朱色の○／×）、1日の全レース後に「○月○日 初日 結果」の列、考察と買い目は1日分を1列に  ※第19版：情報の列の並び（水面・バンク情報→天気→出場選手→ニュース等）、選手コメントは単独の列、買い目の式の右に（○点）  ※第18版：考察と買い目・買い目の「○R」を 18px に（共通）  ※第17版：「（H:MM加筆済み）」は天気の行だけに付ける  ※第16版：考察の本文は太字にせず、本文に書かれた買い目の行は出さない  ※第15版：考察の見出しの全角数字・「レース」も読む  ※旧：第14版（2026-12-09）  ※第14版：考察と買い目をレースごとに組にし、その日の情報（コメント・天気・ニュース）の右の列から大見出し「考察と買い目」で並べる  ※第13版：買い目はレースごとに段を分け「○R 投票締切 H:MM」（○R と時刻は中太）、式ごとに1行で圧縮表記  ※第12版：記録した買い目（wp_bets）を日ごとの「買い目」として出す（解除前は黒塗り。中身は HTML に入れない）  ※第11版：前の版で作ったコメント記事の見出し（「選手コメント（前検日）」など）も新しい呼び方で出す  ※第10版：出場選手を3列に（得点の高い順に左上から下へ、次の列へ）  ※第9版：コンテンツの大見出し（バンク情報・出場選手・選手コメントなど）はいつも出し、大見出しだけ下線。選手コメントは大見出し「前検日選手コメント」等の下にレースごとの「1R」。競走得点の小数点以下をさらに小さく  ※第8版：バンク情報の下に「出場選手」（級ごとの中見出し、名前の右に競走得点を小さく、2列で縦に並べる）  ※第7版：冒頭に場の基本情報（バンク情報／水面情報。開くたびにその時点の値で作り、保存しない。ボンバイエ指示の統一事項）  ※第6版：①車番と選手名を少し太く（500。選手コメントの行は自動、ほかの記事は［太］…［／太］）②文字量が多いときは、開いた直後の引きを強くし、紙の周りの白い余白も見えるようにする（ボンバイエ指示）  ※第5版：ズームの吸着（読める倍率の近くで指を離すと、近い段が画面の中央に収まるよう横位置を合わせる）  ※第4版：書体を Noto Sans Mono（英数字）＋Noto Sans JP（日本語）に（「Noto Sans Mono JP」は配布されておらず読み込めていなかった）。og:image  ※第3版：加筆の行（行ごとに加筆時刻）  ※第2版：アイコンの指定
+// ホワイトペーパー page.js 第29版（2026-12-10）  ※第29版：的中の印を #D62B26 の図形に（○／二重丸 4,000円以上／三重丸 10,000円以上、払戻の合計で）  ※第28版：左の情報の列＋右の日ごとの帯（新しい日が上、黒い区切り線と見出し、見出しは倍率で大きさを変える）  ※第27版：返還艇・欠車と返還額を結果の行に、全部返還は×を付けない  ※第26版：競輪のコメントの右の列には大見出しを出さない、コメントのレース番号を18px  ※第25版：選手コメントはボート1列・競輪2列  ※第24版：「終了　結果 1-5-3 ×」、○×を18pxに  ※第23版：同じレースの考察は新しい1本だけ出す  ※第22版：的中の印は2行目の着順の右（的中なら払戻額も）、決まり手と買い目の下の払戻は出さない  ※第21版：考察と買い目のレースの見出しを2段に（「○R　S級 初日特選」太字・○R は20px／「投票締切 H:MM　終了　1-4-3 逃げ」）  ※第20版：締切後の取り消し線・「終了」・結果と払戻・的中の印（朱色の○／×）、1日の全レース後に「○月○日 初日 結果」の列、考察と買い目は1日分を1列に  ※第19版：情報の列の並び（水面・バンク情報→天気→出場選手→ニュース等）、選手コメントは単独の列、買い目の式の右に（○点）  ※第18版：考察と買い目・買い目の「○R」を 18px に（共通）  ※第17版：「（H:MM加筆済み）」は天気の行だけに付ける  ※第16版：考察の本文は太字にせず、本文に書かれた買い目の行は出さない  ※第15版：考察の見出しの全角数字・「レース」も読む  ※旧：第14版（2026-12-09）  ※第14版：考察と買い目をレースごとに組にし、その日の情報（コメント・天気・ニュース）の右の列から大見出し「考察と買い目」で並べる  ※第13版：買い目はレースごとに段を分け「○R 投票締切 H:MM」（○R と時刻は中太）、式ごとに1行で圧縮表記  ※第12版：記録した買い目（wp_bets）を日ごとの「買い目」として出す（解除前は黒塗り。中身は HTML に入れない）  ※第11版：前の版で作ったコメント記事の見出し（「選手コメント（前検日）」など）も新しい呼び方で出す  ※第10版：出場選手を3列に（得点の高い順に左上から下へ、次の列へ）  ※第9版：コンテンツの大見出し（バンク情報・出場選手・選手コメントなど）はいつも出し、大見出しだけ下線。選手コメントは大見出し「前検日選手コメント」等の下にレースごとの「1R」。競走得点の小数点以下をさらに小さく  ※第8版：バンク情報の下に「出場選手」（級ごとの中見出し、名前の右に競走得点を小さく、2列で縦に並べる）  ※第7版：冒頭に場の基本情報（バンク情報／水面情報。開くたびにその時点の値で作り、保存しない。ボンバイエ指示の統一事項）  ※第6版：①車番と選手名を少し太く（500。選手コメントの行は自動、ほかの記事は［太］…［／太］）②文字量が多いときは、開いた直後の引きを強くし、紙の周りの白い余白も見えるようにする（ボンバイエ指示）  ※第5版：ズームの吸着（読める倍率の近くで指を離すと、近い段が画面の中央に収まるよう横位置を合わせる）  ※第4版：書体を Noto Sans Mono（英数字）＋Noto Sans JP（日本語）に（「Noto Sans Mono JP」は配布されておらず読み込めていなかった）。og:image  ※第3版：加筆の行（行ごとに加筆時刻）  ※第2版：アイコンの指定
 // 開催ページ（表のページ）の HTML を作る。白背景・文字だけ・等幅。
 //   ・黒塗りの中身は、解除されていない人には HTML に入れない（長さだけ合わせた伏せ字を置く）
 //   ・ページの変更は加筆だけ。記事ごとに、公開後に足したものは「H:MM（加筆済み）」を付ける
@@ -39,6 +39,14 @@ function predBody(body, sec) {
     if (ph.length && !only && ph.every((m) => BETLIKE.test(sec.get(Number(m[1])) ?? sec.get(m[1]) ?? ''))) return false;
     return true;
   }).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+// 第29版（2026-12-10 ボンバイエ決定）：的中の印。色は #D62B26。払戻の合計で、4,000円未満＝○（太い輪）、4,000円以上＝二重丸（同じ太さの輪2本）、10,000円以上＝三重丸（輪2本と中の点）
+const HIT_C = '#D62B26';
+function hitMark(yenSum) {
+  const ring = (r, w) => `<circle cx="10" cy="10" r="${r}" fill="none" stroke="${HIT_C}" stroke-width="${w}"/>`;
+  const inner = yenSum >= 10000 ? ring(8.9, 2.2) + ring(4.9, 2) + `<circle cx="10" cy="10" r="2.2" fill="${HIT_C}"/>`
+    : yenSum >= 4000 ? ring(9, 2) + ring(4.8, 2) : ring(8.9, 2.2);
+  return `<svg class="hm" width="20" height="20" viewBox="0 0 20 20" aria-label="的中">${inner}</svg>`;
 }
 export function renderBody(body, secrets, unlocked, kind) {
   const paras = String(body || '').split(/\n{2,}/);
@@ -205,7 +213,7 @@ export function renderPage(p) {
     const list = ks.map((k) => Number(k.split('|')[1])).sort((a, b) => a - b);
     for (const no of list) {
       const k = d + '|' + no;
-      resDays.push({ id: `x${d}_${no}`, day_no: Number(d), kind: 'resrace', label: (bt.rlabel || {})[k] || '', pred: true, resday: true, race_no: no, result: bt.results[k], mark: (bt.mark || {})[k] || null, notes: resArt.get(k) || [], created_at: 0,
+      resDays.push({ id: `x${d}_${no}`, day_no: Number(d), kind: 'resrace', label: (bt.rlabel || {})[k] || '', pred: true, resday: true, race_no: no, result: bt.results[k], mark: (bt.mark || {})[k] || null, hitYen: (bt.hitYen || {})[k] || 0, notes: resArt.get(k) || [], created_at: 0,
         body: ['x', 'x', 'x', ...(resArt.get(k) || []).map((a) => a.body || '')].join('\n') });
     }
   }
@@ -292,10 +300,9 @@ export function renderPage(p) {
       // 第20版：締切を過ぎたら「投票締切 H:MM」に取り消し線、結果が出たら右に「終了」、○R の右に的中は朱色の○・外れは×
       const closed = a.dl && Math.floor(Date.now() / 1000) >= a.dl;
       const dlTxt = `投票締切${a.deadline ? ` <b class="b">${esc(a.deadline)}</b>` : ''}`;
-      const mk = a.mark === 'hit' ? '<span class="mk hit">○</span>' : a.mark === 'miss' ? '<span class="mk">×</span>' : '';
       // 第21版（ボンバイエ指示・共通）：1行目「○R　S級 初日特選」（全部太字、○R は少し大きく）、2行目「投票締切 H:MM」（締切後は取り消し線、結果が出たら右に「終了」と着順・決まり手）
       // 第22版：2行目は「投票締切 H:MM　終了　1-4-3　○ 2,990円」。決まり手は出さない。印は着順の右、的中ならすぐ右に払戻（ボンバイエ指示）
-      const mk2 = a.mark === 'hit' ? `　<span class="mk hit">○</span>${a.hitYen ? ' ' + numWrap(yen(a.hitYen)) : ''}` : a.mark === 'miss' ? '　<span class="mk">×</span>' : '';
+      const mk2 = a.mark === 'hit' ? `　${hitMark(a.hitYen || 0)}${a.hitYen ? ' ' + numWrap(yen(a.hitYen)) : ''}` : a.mark === 'miss' ? '　<span class="mk">×</span>' : '';
       // 第27版：返還（ボートのフライング・出遅れ・欠場、競輪の欠車）は負けにしない。「返還艇 1」と、返還された額を「返還 300円」で書く
       const vs = a.result && a.result.voids && a.result.voids.length ? `　${page.sport === 'keirin' ? '欠車' : '返還艇'} ${numWrap(a.result.voids.join('・'))}` : '';
       const vy = a.voidYen ? `　返還 ${numWrap(yen(a.voidYen))}` : '';
@@ -307,7 +314,7 @@ export function renderPage(p) {
     }
     if (a.kind === 'resrace') {
       const big = prev && prev.kind === 'resrace' ? '' : H2(dayTitle(a.day_no) + ' 結果');
-      const mk = a.mark === 'hit' ? '<span class="mk hit">○</span>' : a.mark === 'miss' ? '<span class="mk">×</span>' : '';
+      const mk = a.mark === 'hit' ? ' ' + hitMark(a.hitYen || 0) : a.mark === 'miss' ? '<span class="mk">×</span>' : '';
       const notes = a.notes.map((n) => renderBody(n.body, secrets.get(n.id) || new Map(), unlocked, n.kind)).join('');
       return `<article id="a${a.id}">${big}<p class="rh"><b class="rt"><span class="rn">${a.race_no}R</span>${a.label ? '　' + esc(a.label) : ''}</b>${mk}</p><p class="rs">${resultLines(a.result, null, true)}</p>${notes}</article>`;
     }
@@ -389,7 +396,8 @@ p.rh{margin:0 0 6px}
 h3.cr{font-size:18px}
 .pt{font-size:12px;font-weight:300}
 .mk{color:#111;font-size:18px;line-height:1}
-.mk.hit{color:#e34a1b}
+.mk.hit{color:#D62B26}
+svg.hm{vertical-align:-4px;width:20px;height:20px}
 p.rs{margin:0 0 16px}
 .u{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:6px}
 h3 .add{font-weight:300;font-size:13px;letter-spacing:0;margin-left:6px}
