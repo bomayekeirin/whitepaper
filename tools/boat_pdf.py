@@ -1,10 +1,11 @@
-# ホワイトペーパー tools/boat_pdf.py 第2版（2026-12-09）  ※第2版：様式B（1艇1行の表にコメント列がある：三国・下関）
+# ホワイトペーパー tools/boat_pdf.py 第3版（2026-12-10）  ※第3版：児島（枠番＋登番の行、PDF の置き場は場ごと）、康熙部首を普通の漢字に  ※第2版（2026-12-09）  ※第2版：様式B（1艇1行の表にコメント列がある：三国・下関）
 # ボートの前日予想 PDF（各場サイトの /uploads/cdn/pdf/z_yosou/YYYYMMDD.pdf）から選手コメントを読む。
 #   PDF のコメント欄は、ページに登録されていない書体で書かれていて、Worker の pdf.js では文字が取れない（2026-12-08 実測）。
 #   そのため GitHub Actions（Python・pdfplumber）で読み、Worker の受け口へ送る。AI は使わない。
 #   読み方（場サイト共通の様式。実測：とこなめ・下関）：
 #     レースの区画ごとに「選手コメント」の見出しがある。区画の左側の 登番（4桁）の行の高さで艇を分け、
 #     見出しの左60pt から「早見」列の手前までの文字を、行の高さごとに並べて1艇分のコメントにする（文字は1字ずつ置かれているので文字単位で読む）。
+import unicodedata
 import json, os, re, sys, urllib.request, io
 
 UA = {'User-Agent': 'Mozilla/5.0 (WhitePaper collector)'}
@@ -58,6 +59,7 @@ def parse_pdf(buf):
 ROW_TEMPLATES = {
     '10': {'reg': (100, 128), 'col': (440, 566), 'h': 10},      # 三国（1行のコメント）
     '19': {'reg': (70, 90), 'col': (385, 510), 'h': 16},        # 下関（サンケイスポーツ。2〜3行に折り返し）
+    '16': {'reg': (20, 55), 'col': (380, 563), 'h': 12, 'lane': True},   # 児島（2026-12-10。枠番と登番がつながる「14549」。コメントは小さい字で1〜2行）
 }
 
 
@@ -72,15 +74,18 @@ def parse_rows(buf, tpl):
                 if tpl['reg'][0] <= c['x0'] < tpl['reg'][1]: lines.setdefault(round(c['top']), []).append(c)
             regs = []
             for y, cs in sorted(lines.items()):
-                m = re.match(r'(\d{4})', ''.join(c['text'] for c in sorted(cs, key=lambda c: c['x0'])))
+                txt = ''.join(c['text'] for c in sorted(cs, key=lambda c: c['x0']))
+                m = re.match(r'[1-6](\d{4})', txt) if tpl.get('lane') else re.match(r'(\d{4})', txt)
                 if m: regs.append((int(m.group(1)), y))
             col = [c for c in chars if tpl['col'][0] <= c['x0'] < tpl['col'][1]]
             for k, (reg, y) in enumerate(regs):
                 a = y - 3
                 b = a + tpl['h']
                 if k + 1 < len(regs): b = min(b, regs[k + 1][1] - 3)
-                cs = sorted([c for c in col if a <= c['top'] < b], key=lambda c: (round(c['top']), c['x0']))
+                cs = sorted([c for c in col if a <= c['top'] < b], key=lambda c: (round(c['top'] * 2) / 2, c['x0']))
                 text = ''.join(c['text'] for c in cs).strip()
+                # 康熙部首など（「⼈」「⾏」）を普通の漢字に（2026-12-10 児島で見つけた）
+                text = ''.join(unicodedata.normalize('NFKC', ch) if 0x2E80 <= ord(ch) <= 0x2FDF else ch for ch in text)
                 if text and reg not in out: out[reg] = text
     return out
 

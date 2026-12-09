@@ -1,4 +1,4 @@
-// ホワイトペーパー boat-comments.js 第4版（2026-12-10）  ※第4版：からつ・芦屋の全選手コメント（rc、10分ごと）、住之江の関西5社コメント（sumi）  ※第3版（2026-12-09）  ※第3版：戸田の記者寸評（公式サイトの出走表のコメント XML）  ※第2版：前日予想 PDF のコメント（GitHub Actions の Python で読み、/api/collector/… で受け取る）
+// ホワイトペーパー boat-comments.js 第4版（2026-12-10）  ※第4版：からつ・芦屋の全選手コメント（rc、10分ごと）、住之江の関西5社コメント（sumi）、児島の前日予想 PDF  ※第3版（2026-12-09）  ※第3版：戸田の記者寸評（公式サイトの出走表のコメント XML）  ※第2版：前日予想 PDF のコメント（GitHub Actions の Python で読み、/api/collector/… で受け取る）
 // ボートの選手コメント。公式（boatrace.jp）に無いため、各場の公式サイトなどから場ごとに読む（2026-12-08 ボンバイエ「やれるだけやって」）。
 //   発言は手を加えずに保存する（要約はリトル）。対象は開催ページのある節だけ。AI は使わない。
 //   読み方（場ごと。2026-12-08 実測）：
@@ -32,7 +32,9 @@ export const BOAT_COMMENT_SOURCES = {
 };
 
 // 前日予想 PDF の様式を確かめた場（2026-12-08：とこなめで42人分を確認。若松は同じ様式の見本〈検索結果〉から。下関・多摩川・三国・尼崎は別の様式で未対応）
-export const PDF_VENUES = { '08': 'https://www.boatrace-tokoname.jp', '20': 'https://www.wmb.jp', '10': 'https://www.boatrace-mikuni.jp', '19': 'https://www.boatrace-shimonoseki.jp' };      // 10・19 は様式B（tools/boat_pdf.py 第2版）
+export const PDF_VENUES = { '16': 'https://www.kojimaboat.jp', '08': 'https://www.boatrace-tokoname.jp', '20': 'https://www.wmb.jp', '10': 'https://www.boatrace-mikuni.jp', '19': 'https://www.boatrace-shimonoseki.jp' };      // 10・19 は様式B（tools/boat_pdf.py 第2版）
+// 2026-12-10：PDF の置き場が場ごとに違うとき（既定は /uploads/cdn/pdf/z_yosou/YYYYMMDD.pdf）
+export const PDF_URL = { '16': (d) => `https://www.kojimaboat.jp/asp/kojima/pdf_kojima/pdf/${d}.pdf` };
 
 export const BOAT_COMMENT_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS boat_comments ( race_date TEXT NOT NULL, jcd TEXT NOT NULL, reg_no INTEGER NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL, src TEXT NOT NULL, extra TEXT, fetched_at INTEGER NOT NULL, PRIMARY KEY (race_date, jcd, reg_no, kind, src) )`,
@@ -255,7 +257,7 @@ export async function pdfTargets(env) {
       if (d < p.start_date || d > p.end_date) continue;
       const st = await env.DB.prepare("SELECT checked_at, got FROM boat_comment_state WHERE race_date = ? AND jcd = ? AND src = 'pdf' AND race_no = 0").bind(d, p.jcd).first();
       if (st && st.got > 0 && st.checked_at > t - 3 * 3600) continue;
-      out.push({ jcd: p.jcd, race_date: d, pdf_url: `${PDF_VENUES[p.jcd]}/uploads/cdn/pdf/z_yosou/${ymd8(d)}.pdf` });
+      out.push({ jcd: p.jcd, race_date: d, pdf_url: PDF_URL[p.jcd] ? PDF_URL[p.jcd](ymd8(d)) : `${PDF_VENUES[p.jcd]}/uploads/cdn/pdf/z_yosou/${ymd8(d)}.pdf` });
     }
   }
   return out;
