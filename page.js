@@ -1,4 +1,4 @@
-// ホワイトペーパー page.js 第31版（2026-12-10）  ※第31版：左の列は帯の中身と同じ高さから、前の日の天気・ニュース・コメントの見出しに日、終了分の見出しの文字は灰色、ヘッダーを上へ  ※第30版：帯の見出しを小さく（引き 約16px・寄り 23px）  ※第29版：的中の印を #D62B26 の図形に（○／二重丸 4,000円以上／三重丸 10,000円以上、払戻の合計で）  ※第28版：左の情報の列＋右の日ごとの帯（新しい日が上、黒い区切り線と見出し、見出しは倍率で大きさを変える）  ※第27版：返還艇・欠車と返還額を結果の行に、全部返還は×を付けない  ※第26版：競輪のコメントの右の列には大見出しを出さない、コメントのレース番号を18px  ※第25版：選手コメントはボート1列・競輪2列  ※第24版：「終了　結果 1-5-3 ×」、○×を18pxに  ※第23版：同じレースの考察は新しい1本だけ出す  ※第22版：的中の印は2行目の着順の右（的中なら払戻額も）、決まり手と買い目の下の払戻は出さない  ※第21版：考察と買い目のレースの見出しを2段に（「○R　S級 初日特選」太字・○R は20px／「投票締切 H:MM　終了　1-4-3 逃げ」）  ※第20版：締切後の取り消し線・「終了」・結果と払戻・的中の印（朱色の○／×）、1日の全レース後に「○月○日 初日 結果」の列、考察と買い目は1日分を1列に  ※第19版：情報の列の並び（水面・バンク情報→天気→出場選手→ニュース等）、選手コメントは単独の列、買い目の式の右に（○点）  ※第18版：考察と買い目・買い目の「○R」を 18px に（共通）  ※第17版：「（H:MM加筆済み）」は天気の行だけに付ける  ※第16版：考察の本文は太字にせず、本文に書かれた買い目の行は出さない  ※第15版：考察の見出しの全角数字・「レース」も読む  ※旧：第14版（2026-12-09）  ※第14版：考察と買い目をレースごとに組にし、その日の情報（コメント・天気・ニュース）の右の列から大見出し「考察と買い目」で並べる  ※第13版：買い目はレースごとに段を分け「○R 投票締切 H:MM」（○R と時刻は中太）、式ごとに1行で圧縮表記  ※第12版：記録した買い目（wp_bets）を日ごとの「買い目」として出す（解除前は黒塗り。中身は HTML に入れない）  ※第11版：前の版で作ったコメント記事の見出し（「選手コメント（前検日）」など）も新しい呼び方で出す  ※第10版：出場選手を3列に（得点の高い順に左上から下へ、次の列へ）  ※第9版：コンテンツの大見出し（バンク情報・出場選手・選手コメントなど）はいつも出し、大見出しだけ下線。選手コメントは大見出し「前検日選手コメント」等の下にレースごとの「1R」。競走得点の小数点以下をさらに小さく  ※第8版：バンク情報の下に「出場選手」（級ごとの中見出し、名前の右に競走得点を小さく、2列で縦に並べる）  ※第7版：冒頭に場の基本情報（バンク情報／水面情報。開くたびにその時点の値で作り、保存しない。ボンバイエ指示の統一事項）  ※第6版：①車番と選手名を少し太く（500。選手コメントの行は自動、ほかの記事は［太］…［／太］）②文字量が多いときは、開いた直後の引きを強くし、紙の周りの白い余白も見えるようにする（ボンバイエ指示）  ※第5版：ズームの吸着（読める倍率の近くで指を離すと、近い段が画面の中央に収まるよう横位置を合わせる）  ※第4版：書体を Noto Sans Mono（英数字）＋Noto Sans JP（日本語）に（「Noto Sans Mono JP」は配布されておらず読み込めていなかった）。og:image  ※第3版：加筆の行（行ごとに加筆時刻）  ※第2版：アイコンの指定
+// ホワイトペーパー page.js 第32版（2026-12-10）  ※第32版：朱色（［朱］、競走得点の上位5人、的中の払戻）、○×を少し右下へ  ※第31版：左の列は帯の中身と同じ高さから、前の日の天気・ニュース・コメントの見出しに日、終了分の見出しの文字は灰色、ヘッダーを上へ  ※第30版：帯の見出しを小さく（引き 約16px・寄り 23px）  ※第29版：的中の印を #D62B26 の図形に（○／二重丸 4,000円以上／三重丸 10,000円以上、払戻の合計で）  ※第28版：左の情報の列＋右の日ごとの帯（新しい日が上、黒い区切り線と見出し、見出しは倍率で大きさを変える）  ※第27版：返還艇・欠車と返還額を結果の行に、全部返還は×を付けない  ※第26版：競輪のコメントの右の列には大見出しを出さない、コメントのレース番号を18px  ※第25版：選手コメントはボート1列・競輪2列  ※第24版：「終了　結果 1-5-3 ×」、○×を18pxに  ※第23版：同じレースの考察は新しい1本だけ出す  ※第22版：的中の印は2行目の着順の右（的中なら払戻額も）、決まり手と買い目の下の払戻は出さない  ※第21版：考察と買い目のレースの見出しを2段に（「○R　S級 初日特選」太字・○R は20px／「投票締切 H:MM　終了　1-4-3 逃げ」）  ※第20版：締切後の取り消し線・「終了」・結果と払戻・的中の印（朱色の○／×）、1日の全レース後に「○月○日 初日 結果」の列、考察と買い目は1日分を1列に  ※第19版：情報の列の並び（水面・バンク情報→天気→出場選手→ニュース等）、選手コメントは単独の列、買い目の式の右に（○点）  ※第18版：考察と買い目・買い目の「○R」を 18px に（共通）  ※第17版：「（H:MM加筆済み）」は天気の行だけに付ける  ※第16版：考察の本文は太字にせず、本文に書かれた買い目の行は出さない  ※第15版：考察の見出しの全角数字・「レース」も読む  ※旧：第14版（2026-12-09）  ※第14版：考察と買い目をレースごとに組にし、その日の情報（コメント・天気・ニュース）の右の列から大見出し「考察と買い目」で並べる  ※第13版：買い目はレースごとに段を分け「○R 投票締切 H:MM」（○R と時刻は中太）、式ごとに1行で圧縮表記  ※第12版：記録した買い目（wp_bets）を日ごとの「買い目」として出す（解除前は黒塗り。中身は HTML に入れない）  ※第11版：前の版で作ったコメント記事の見出し（「選手コメント（前検日）」など）も新しい呼び方で出す  ※第10版：出場選手を3列に（得点の高い順に左上から下へ、次の列へ）  ※第9版：コンテンツの大見出し（バンク情報・出場選手・選手コメントなど）はいつも出し、大見出しだけ下線。選手コメントは大見出し「前検日選手コメント」等の下にレースごとの「1R」。競走得点の小数点以下をさらに小さく  ※第8版：バンク情報の下に「出場選手」（級ごとの中見出し、名前の右に競走得点を小さく、2列で縦に並べる）  ※第7版：冒頭に場の基本情報（バンク情報／水面情報。開くたびにその時点の値で作り、保存しない。ボンバイエ指示の統一事項）  ※第6版：①車番と選手名を少し太く（500。選手コメントの行は自動、ほかの記事は［太］…［／太］）②文字量が多いときは、開いた直後の引きを強くし、紙の周りの白い余白も見えるようにする（ボンバイエ指示）  ※第5版：ズームの吸着（読める倍率の近くで指を離すと、近い段が画面の中央に収まるよう横位置を合わせる）  ※第4版：書体を Noto Sans Mono（英数字）＋Noto Sans JP（日本語）に（「Noto Sans Mono JP」は配布されておらず読み込めていなかった）。og:image  ※第3版：加筆の行（行ごとに加筆時刻）  ※第2版：アイコンの指定
 // 開催ページ（表のページ）の HTML を作る。白背景・文字だけ・等幅。
 //   ・黒塗りの中身は、解除されていない人には HTML に入れない（長さだけ合わせた伏せ字を置く）
 //   ・ページの変更は加筆だけ。記事ごとに、公開後に足したものは「H:MM（加筆済み）」を付ける
@@ -24,6 +24,8 @@ const COMMENT_NAME = { '選手コメント（前検日）': '前検日選手コ�
 const EMPH_LEAD = /^(\d{1,2} [^（　<\n]+)/;
 const emphLead = (html) => html.replace(EMPH_LEAD, '<b class="b">$1</b>');
 const emphMark = (html) => html.replace(/［太］([\s\S]*?)［／太］/g, '<b class="b">$1</b>');
+// 2026-12-10：［朱］…［／朱］は朱色（#D62B26）
+const redMark = (html) => html.replace(/［朱］([\s\S]*?)［／朱］/g, '<span class="ver">$1</span>');
 
 // 記事本文の書式：
 //   ［黒］…［／黒］  … 黒塗り（解除前は中身を出さない）。中身は secrets に分けて持ち、本文には ⟦番号⟧ だけを置く
@@ -54,7 +56,7 @@ export function renderBody(body, secrets, unlocked, kind) {
     const quote = /^＞/.test(p);
     let html = esc(quote ? p.replace(/^＞\s*/, '') : p);
     if (kind === 'comment' && quote) html = emphLead(html);
-    html = emphMark(html).replace(/\n/g, '<br>');
+    html = redMark(emphMark(html)).replace(/\n/g, '<br>');
     html = numWrap(html);
     html = html.replace(/⟦<span class="n">(\d+)<\/span>⟧|⟦(\d+)⟧/g, (m, a, b) => {
       const idx = Number(a || b);
@@ -276,7 +278,7 @@ export function renderPage(p) {
   const viewW = Math.max(Math.round(width * 1.12), Math.ceil(height * 0.55));
   const sideM = Math.floor((viewW - width) / 2);
   // 第9版：競走得点は小数点以下をさらに小さく
-  const scoreHtml = (v) => { const [i, d] = Number(v).toFixed(2).split('.'); return `<span class="sc">（${i}<span class="sd">.${d}</span>）</span>`; };
+  const scoreHtml = (v, red) => { const [i, d] = Number(v).toFixed(2).split('.'); return `<span class="sc">（<span${red ? ' class="ver"' : ''}>${i}<span class="sd">.${d}</span></span>）</span>`; };
   const H2 = (t, added = '') => `<h2><span class="u">${numWrap(esc(t))}</span>${added}</h2>`;
   // 第20版：結果の行。「結果 1-4-3 逃げ」、払戻は買った式だけ（結果一覧ではすべての式）
   const BJ = page.sport === 'keirin' ? { trifecta: '3連単', trio: '3連複', exacta: '2車単', quinella: '2車複', wide: 'ワイド' } : { trifecta: '3連単', trio: '3連複', exacta: '2連単', quinella: '2連複', wide: '拡連複', win: '単勝', place: '複勝' };
@@ -309,7 +311,7 @@ export function renderPage(p) {
       const dlTxt = `投票締切${a.deadline ? ` <b class="b">${esc(a.deadline)}</b>` : ''}`;
       // 第21版（ボンバイエ指示・共通）：1行目「○R　S級 初日特選」（全部太字、○R は少し大きく）、2行目「投票締切 H:MM」（締切後は取り消し線、結果が出たら右に「終了」と着順・決まり手）
       // 第22版：2行目は「投票締切 H:MM　終了　1-4-3　○ 2,990円」。決まり手は出さない。印は着順の右、的中ならすぐ右に払戻（ボンバイエ指示）
-      const mk2 = a.mark === 'hit' ? `　${hitMark(a.hitYen || 0)}${a.hitYen ? ' ' + numWrap(yen(a.hitYen)) : ''}` : a.mark === 'miss' ? '　<span class="mk">×</span>' : '';
+      const mk2 = a.mark === 'hit' ? `　${hitMark(a.hitYen || 0)}${a.hitYen ? ' <span class="ver hy">' + numWrap(yen(a.hitYen)) + '</span>' : ''}` : a.mark === 'miss' ? '　<span class="mk">×</span>' : '';
       // 第27版：返還（ボートのフライング・出遅れ・欠場、競輪の欠車）は負けにしない。「返還艇 1」と、返還された額を「返還 300円」で書く
       const vs = a.result && a.result.voids && a.result.voids.length ? `　${page.sport === 'keirin' ? '欠車' : '返還艇'} ${numWrap(a.result.voids.join('・'))}` : '';
       const vy = a.voidYen ? `　返還 ${numWrap(yen(a.voidYen))}` : '';
@@ -332,7 +334,10 @@ export function renderPage(p) {
       return `<article id="ab${a.day_no}">${H2(a.title)}${a.races.map((r) => `<p class="bt">${rh(r)}<br>${r.lines.map(ln).join('<br>')}</p>`).join('')}</article>`;
     }
     if (a.kind === 'players') {
-      return `<article id="ap0">${H2(a.title)}${a.groups.map((g) => `<h3>${esc(g.label)}</h3><ul class="pl">${g.items.map((x) => `<li><b class="b">${esc(x.name)}</b>${x.score != null ? scoreHtml(x.score) : ''}</li>`).join('')}</ul>`).join('')}</article>`;
+      // 2026-12-10：競走得点（ボートは勝率）の上位5人は数字を朱色
+      const sc = a.groups.flatMap((g) => g.items.map((x) => x.score)).filter((v) => v != null).sort((x, y) => y - x);
+      const top = sc.length ? sc[Math.min(4, sc.length - 1)] : Infinity;
+      return `<article id="ap0">${H2(a.title)}${a.groups.map((g) => `<h3>${esc(g.label)}</h3><ul class="pl">${g.items.map((x) => `<li><b class="b">${esc(x.name)}</b>${x.score != null ? scoreHtml(x.score, x.score >= top) : ''}</li>`).join('')}</ul>`).join('')}</article>`;
     }
     const sec = secrets.get(a.id) || new Map();
     const added = '';   // 第17版：加筆済みの印は天気の行だけ。記事の見出しには付けない（2026-12-09 ボンバイエ「わざとらしく、手を加えられる感が出る」）
@@ -405,9 +410,11 @@ p.rh{margin:0 0 6px}
 .rt{font-weight:600}
 h3.cr{font-size:18px}
 .pt{font-size:12px;font-weight:300}
-.mk{color:#111;font-size:18px;line-height:1}
+.mk{color:#111;font-size:18px;line-height:1;margin-left:3px;position:relative;top:2px}
+.ver,.ver .n{color:#D62B26}
+.hy,.hy .n{font-weight:500}
 .mk.hit{color:#D62B26}
-svg.hm{vertical-align:-4px;width:20px;height:20px}
+svg.hm{vertical-align:-6px;width:20px;height:20px;margin-left:3px}
 p.rs{margin:0 0 16px}
 .u{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:6px}
 h3 .add{font-weight:300;font-size:13px;letter-spacing:0;margin-left:6px}

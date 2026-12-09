@@ -78,7 +78,13 @@ function keirinRanks(v) {
   const cants = act.map(([, x]) => x.cant_center_deg).sort((a, b) => b - a);
   return { straightRank: same.indexOf(v.straight_m) + 1, straightOf: same.length, cantRank: cants.indexOf(v.cant_center_deg) + 1, cantOf: cants.length };
 }
-const rankWord = (r, of, hi, lo) => (r === 1 ? `${hi}` : r === of ? `${lo}` : `${hi.replace(/^最も/, '')}方から${r}番目`);
+// 2026-12-10：両端から5番目以内は［朱］で囲む（開催ページで朱色。ボンバイエ指示）。短い・ゆるい側も「短い方から3番目」と書く
+const rankWord = (r, of, hi, lo) => {
+  const H = hi.replace(/^最も/, ''), Lw = lo.replace(/^最も/, '');
+  const w = r === 1 ? hi : r === of ? lo : of - r + 1 < r ? `${Lw}方から${of - r + 1}番目` : `${H}方から${r}番目`;
+  const near = r === 1 || r === of || (of >= 10 && (r <= 5 || of - r + 1 <= 5));      // 場の少ない周長（500バンク3場など）は「最も」だけ
+  return near ? `［朱］${w}［／朱］` : w;
+};
 
 // 開催ページの冒頭に置く記事（毎回その時点の値で作る。保存しない）
 export function venueBlock(sport, venue, stats) {
