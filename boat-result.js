@@ -1,4 +1,4 @@
-// ホワイトペーパー boat-result.js 第1版（2026-12-09）
+// ホワイトペーパー boat-result.js 第2版（2026-12-09）  ※第2版：返還艇（void_json）、着順の表より先に払戻だけ出たときも読む（partial）  ※第1版
 // ボートのレースごとの結果を、締切の後すぐに公式の結果ページ（/owpc/pc/race/raceresult）から取る。
 //   競走成績（K ファイル）は場の1日が終わるまで出ないため、終わったレースから順に照合・表示するのに使う（2026-12-09 ボンバイエ指示）
 //   表 boat_live に別に持つ（K の日付ごとの洗い替えで消えないように）。照合（bets.js）と開催ページは、K に無いときにここを見る
@@ -11,7 +11,7 @@ const PER_TICK = 6;
 const BET_NAMES = { '単勝': 'win', '複勝': 'place', '2連単': 'exacta', '2連複': 'quinella', '拡連複': 'wide', '3連単': 'trifecta', '3連複': 'trio' };
 
 export const BOAT_RESULT_SCHEMA = [
-  `CREATE TABLE IF NOT EXISTS boat_live ( race_date TEXT NOT NULL, jcd TEXT NOT NULL, race_no INTEGER NOT NULL, status TEXT NOT NULL, order_json TEXT, start_json TEXT, payouts_json TEXT, kimarite TEXT, checked_at INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0, fetched_at INTEGER, PRIMARY KEY (race_date, jcd, race_no) )`,
+  `CREATE TABLE IF NOT EXISTS boat_live ( race_date TEXT NOT NULL, jcd TEXT NOT NULL, race_no INTEGER NOT NULL, status TEXT NOT NULL, order_json TEXT, start_json TEXT, payouts_json TEXT, kimarite TEXT, void_json TEXT, checked_at INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0, fetched_at INTEGER, PRIMARY KEY (race_date, jcd, race_no) )`,
 ];
 
 const zen = (s) => String(s).replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
@@ -21,18 +21,20 @@ const plain = (html) => String(html || '').replace(/<script[\s\S]*?<\/script>/g,
 // 結果ページを読む。結果がまだなら null。中止なら { status:'cancelled' }
 export function parseResult(html) {
   const t = plain(html);
-  const a = t.indexOf('着 枠 ボートレーサー レースタイム');
-  if (a < 0) return /レース中止|中止となりました/.test(t) ? { status: 'cancelled' } : null;
-  const b = t.indexOf('スタート情報', a);
-  const resText = t.slice(a, b > 0 ? b : a + 2000);
+  // 第2版：着順の表がまだ出ず、払戻と返還だけ先に出ることがある（12/9 戸田 7R、1号艇のフライングで返還）。払戻があれば読む
+  const a0 = t.indexOf('着 枠 ボートレーサー レースタイム');
+  const c0 = t.indexOf('勝式 組番 払戻金 人気');
+  if (a0 < 0 && c0 < 0) return /レース中止|中止となりました/.test(t) ? { status: 'cancelled' } : null;
+  const a = a0 >= 0 ? a0 : c0;
+  const b = a0 >= 0 ? t.indexOf('スタート情報', a) : -1;
+  const resText = a0 >= 0 ? t.slice(a, b > 0 ? b : a + 2000) : '';
   const order = [];
   for (const m of resText.matchAll(/(?<= )(\S{1,2}) ([1-6]) (\d{4}) (\S+ \S+?)(?: (\d'\d{2}"\d))?(?= (?:\S{1,2} [1-6] \d{4}|$|スタート))/g)) {
     const pos = /^[１-６]$/.test(m[1]) ? Number(zen(m[1])) : null;
     order.push({ pos, mark: pos ? null : m[1], lane: Number(m[2]), reg_no: Number(m[3]), name: m[4].replace(/\s+/g, ''), time: m[5] || null });
   }
-  if (!order.length) return null;
-  const c = t.indexOf('勝式 組番 払戻金 人気', b);
-  const stText = t.slice(b, c > 0 ? c : b + 800);
+  const c = c0;
+  const stText = b >= 0 ? t.slice(b, c > 0 ? c : b + 800) : '';
   const start = [];
   let course = 0;
   for (const m of stText.matchAll(/ ([1-6]) ([FL]?\.\d{2}|[FL]\d?\.\d{2}|欠場|.?\s?)/g)) {
@@ -52,8 +54,18 @@ export function parseResult(html) {
       payouts.push({ bet_type: bet, combination: m[1].replace(/ [-=] /g, '-'), payout_yen: Number(m[2].replace(/,/g, '')), popularity: !one && m[3] ? Number(m[3]) : null });
     }
   }
-  const km = /決まり手 (\S+)/.exec(t.slice(d > 0 ? d : 0));
-  return { status: 'done', order, start, payouts, kimarite: km ? km[1] : null };
+  if (!payouts.length) return null;
+  const tail = t.slice(d > 0 ? d : 0);
+  const km = /決まり手 (\S+) 備考/.exec(tail);
+  // 返還：「返還 1」「返還 1 4」の艇番（フライング・出遅れ・欠場）
+  const rv = /返還 ((?:[1-6] )*)決まり手/.exec(tail);
+  const voids = rv ? rv[1].trim().split(' ').filter(Boolean).map(Number) : [];
+  // 着順の表がまだのときは、3連単の組から1〜3着を入れる
+  if (!order.length) {
+    const t3 = payouts.find((p) => p.bet_type === 'trifecta');
+    if (t3) t3.combination.split('-').forEach((n, i) => order.push({ pos: i + 1, mark: null, lane: Number(n), reg_no: null, name: null, time: null }));
+  }
+  return { status: 'done', order, start, payouts, voids, kimarite: km && km[1] !== '備考' ? km[1] : null };
 }
 
 async function getHtml(url) {
@@ -66,6 +78,7 @@ async function getHtml(url) {
 // 定期実行：開催ページのある節の当日分。締切の3分後から、取れるまで2分ごと（40回まで）
 export async function boatResultTick(env) {
   const t = now(), today = jstDate(t);
+  try { await env.DB.prepare('ALTER TABLE boat_live ADD COLUMN void_json TEXT').run(); } catch (e) { /* もうある */ }
   let budget = PER_TICK;
   const pages = (await env.DB.prepare("SELECT DISTINCT venue_code AS jcd FROM wp_pages WHERE sport = 'boat' AND status != 'closed' AND venue_code IS NOT NULL AND start_date <= ? AND end_date >= ?").bind(today, today).all()).results;
   for (const p of pages) {
@@ -86,8 +99,10 @@ export async function boatResultTick(env) {
           ON CONFLICT(race_date, jcd, race_no) DO UPDATE SET checked_at = excluded.checked_at, tries = tries + 1`).bind(today, p.jcd, r.race_no, t).run();
         continue;
       }
-      await env.DB.prepare(`INSERT OR REPLACE INTO boat_live (race_date, jcd, race_no, status, order_json, start_json, payouts_json, kimarite, checked_at, tries, fetched_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)`)
-        .bind(today, p.jcd, r.race_no, x.status, x.order ? JSON.stringify(x.order) : null, x.start ? JSON.stringify(x.start) : null, x.payouts ? JSON.stringify(x.payouts) : null, x.kimarite || null, t, (r.tries || 0) + 1, t).run();
+      // 着順の表がまだ（3連単から組み立てた）ときは 'partial' にして、表が出るまで取り直す（照合・表示は partial でも使う）
+      const st = x.status === 'done' && x.order.some((o) => o.reg_no == null) ? 'partial' : x.status;
+      await env.DB.prepare(`INSERT OR REPLACE INTO boat_live (race_date, jcd, race_no, status, order_json, start_json, payouts_json, kimarite, void_json, checked_at, tries, fetched_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`)
+        .bind(today, p.jcd, r.race_no, st, x.order ? JSON.stringify(x.order) : null, x.start ? JSON.stringify(x.start) : null, x.payouts ? JSON.stringify(x.payouts) : null, x.kimarite || null, JSON.stringify(x.voids || []), t, (r.tries || 0) + 1, t).run();
     }
   }
 }

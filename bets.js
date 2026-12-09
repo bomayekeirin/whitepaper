@@ -1,4 +1,4 @@
-// ホワイトペーパー bets.js 第3版（2026-12-09）  ※第3版：ボートは競走成績（K）より先に、レースごとの結果ページの値（boat_live）でも照合  ※第2版（2026-12-08）  ※第2版：競輪の2車複・ワイドも照合（keirin-fetch.js 第4版で払戻を取る）。競輪の単勝・複勝は式が無いので受け付けない
+// ホワイトペーパー bets.js 第4版（2026-12-09）  ※第4版：結果ページの返還艇（フライング等）を含む買い目は返還  ※第3版：ボートは競走成績（K）より先に、レースごとの結果ページの値（boat_live）でも照合  ※第2版（2026-12-08）  ※第2版：競輪の2車複・ワイドも照合（keirin-fetch.js 第4版で払戻を取る）。競輪の単勝・複勝は式が無いので受け付けない
 // 買い目の記録・結果照合（的中判定）・累積の集計（構想書 5-1・5-2）。
 //   入口：① lhh（リトル）からのフック POST /api/hook/bets（素材と同じトークン）② 管理画面からの手入力。どちらも同じ形で保存する。
 //   買い目の各行に、生成時点の属性（pattern と attrs）を必ず持たせる。場・日次・グレード・帯・レース種別・級・車立て（艇数）はこちらで付ける。
@@ -148,7 +148,7 @@ export async function settleTick(env) {
       let r = await env.DB.prepare('SELECT status FROM boat_races WHERE race_date = ? AND jcd = ? AND race_no = ?').bind(k.race_date, k.venue_code, k.race_no).first();
       // 第3版：競走成績（K）がまだのときは、レースごとの結果ページから取った boat_live を使う（boat-result.js）
       if (!r || r.status === 'scheduled') {
-        const lv = await env.DB.prepare("SELECT status, order_json, payouts_json FROM boat_live WHERE race_date = ? AND jcd = ? AND race_no = ? AND status IN ('done','cancelled')").bind(k.race_date, k.venue_code, k.race_no).first().catch(() => null);
+        const lv = await env.DB.prepare("SELECT status, order_json, payouts_json, void_json FROM boat_live WHERE race_date = ? AND jcd = ? AND race_no = ? AND status IN ('done','partial','cancelled')").bind(k.race_date, k.venue_code, k.race_no).first().catch(() => null);
         if (!lv) continue;
         cancelled = lv.status === 'cancelled';
         let pays = [], order = [];
@@ -157,6 +157,7 @@ export async function settleTick(env) {
         ready = true;
         wins = pays;
         voidNos = order.filter((o) => !o.pos && /[ＦＬ欠FL]/.test(o.mark || '')).map((o) => o.lane);
+        try { for (const n of JSON.parse(lv.void_json || '[]')) if (!voidNos.includes(n)) voidNos.push(n); } catch (e) { /* なし */ }   // 第4版：結果ページの「返還」の艇
       }
       if (ready) { /* boat_live で照合 */ } else {
       cancelled = r.status === 'cancelled';
