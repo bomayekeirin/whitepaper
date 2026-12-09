@@ -363,9 +363,17 @@ function pageView(id) {
     // 記事の一覧
     var c5 = document.createElement('div'); c5.className = 'card';
     c5.innerHTML = '<h2>記事（' + j.articles.length + '）</h2>' + j.articles.map(function (a) {
-      return '<div class="art"><span class="muted">#' + a.id + '・' + (a.day_no ? a.day_no + '日目' : '開催前') + '・' + E(a.kind || '') + '・' + new Date((a.created_at + 9 * 3600) * 1000).toISOString().slice(5, 16).replace('T', ' ') + '</span>\n<b>' + E(a.title || '') + '</b>\n' + E(a.body) + '</div>';
+      return '<div class="art"' + (a.hidden ? ' style="opacity:.4"' : '') + '><span class="muted">#' + a.id + '・' + (a.day_no ? a.day_no + '日目' : '開催前') + '・' + E(a.kind || '') + '・' + E(a.source || '') + '・' + new Date((a.created_at + 9 * 3600) * 1000).toISOString().slice(5, 16).replace('T', ' ') + (a.hidden ? '・出していない' : '') + '</span> <button class="s hd" data-a="' + a.id + '" data-h="' + (a.hidden ? 0 : 1) + '">' + (a.hidden ? '出す' : '出さない') + '</button>\n<b>' + E(a.title || '') + '</b>\n' + E(a.body) + '</div>';
     }).join('');
     main.appendChild(c5);
+    // 第46版：記事を出さない／出す
+    c5.querySelectorAll('button.hd').forEach(function (bt) {
+      bt.onclick = function () {
+        var h = bt.getAttribute('data-h') === '1';
+        if (!confirm('記事 #' + bt.getAttribute('data-a') + ' を' + (h ? '開催ページに出さないようにします' : '開催ページにもう一度出します') + '。よいですか？')) return;
+        api('pages/' + id + '/articles/' + bt.getAttribute('data-a') + '/hide', { method: 'POST', body: { hidden: h } }).then(function () { pageView(id); });
+      };
+    });
   });
 }
 
@@ -419,9 +427,9 @@ function hookView() {
         api('little', { method: 'POST', body: { action: 'issue' } }).then(function (r) { copyBlock(cl, 'トークン（この画面でだけ表示。リトルに渡す）', r.token); lb.remove(); });
       };
       cl.appendChild(lb);
-      // ポスト・買い目の送信をリトル用トークンでも受け付けるか（記事は送信用トークンだけ）
+      // ポスト・買い目・記事の送信をリトル用トークンでも受け付けるか（2026-12-10 記事も追加）
       var w = document.createElement('div'); w.style.marginTop = '10px';
-      w.innerHTML = '<div>ポスト・買い目の送信（このトークンで）：<b>' + (L.little_write ? '受け付ける' : '受け付けない') + '</b></div><div class="muted">記事の加筆は、送信用トークン（wph_）だけ</div>';
+      w.innerHTML = '<div>ポスト・買い目・記事の送信（このトークンで）：<b>' + (L.little_write ? '受け付ける' : '受け付けない') + '</b></div><div class="muted">記事は開催ページに直接載る。出してはいけない記事は、開催の中の記事の一覧で「出さない」にできる</div>';
       var wb = document.createElement('button'); wb.className = 's'; wb.textContent = L.little_write ? '受け付けないにする' : '受け付けるにする';
       wb.onclick = function () { api('little/write', { method: 'POST', body: { on: !L.little_write } }).then(function () { hookView(); }); };
       w.appendChild(wb); cl.appendChild(w);

@@ -1,4 +1,4 @@
-// ホワイトペーパー（wpboatkeirin.tokyo） worker.js 第45版（2026-12-09）  ※第45版：返還（返還艇・返還額、全部返還は負けにしない）  ※第44版：1Rの4時間前から1Rの時刻の予報（weatherAheadTick）  ※第43版：競走得点の調べを止めた  ※第42版：的中の払戻額（hitYen）  ※第41版：レース種別（rlabel）  ※第40版：ボートのレースごとの結果の取得（boat-result.js）、開催ページへ締切・結果・的中の印・結果一覧の材料  ※第39版：買い目の式ごとの点数  ※第38版：そろえる操作で前の考察を残す選択（keep=first）  ※第37版：同じレースの考察が2本以上なら新しい1本だけ出す（そろえる操作で前の本を race_old に）  ※第36版：考察をそろえる操作で全角・「レース」も読み、読めなかった見出しを返す  ※旧：第35版（2026-12-09）  ※第35版：競走得点のありかを探す一時の調べ（keirin-fetch.js scoreProbe、管理画面に結果）  ※第34版：管理画面から、前の形で届いた考察を新しい形（kind=race・見出し○R）にそろえる（ボンバイエが許可した開催だけ。加筆のみの原則の例外）  ※第33版：考察と買い目をレースごとに組にして右の列に（締切は買い目の無いレースにも）  ※第32版：買い目の圧縮表記と「○R 投票締切 H:MM」  ※第31版：開催ページに記録した買い目を日ごとに出す（解除前は黒塗り）  ※第30版：開催ページの冒頭に出場選手（players.js）、管理画面に競走得点の項目名  ※第29版：開催ページの冒頭に場の基本情報（venues.js・venue-stats.js）、場ごとの集計を毎日（wp_venue_stats）  ※第28版：時事・開催のポストを日付が変わったら消す（posts.js prunePosts）  ※第27版：開催ごとの「無料」（wp_pages.free。オンなら黒塗りも全員に見せ、コードの入力欄を出さない。ボンバイエ決定・案B）  ※第26版：ポストと買い目の送信は、設定 little_write がオンならリトル用トークン（wpl_）でも受け付ける（ボンバイエ決定・案4。記事は wph_ のみ）  ※第25版：X のポストの置き場（posts.js。POST /api/hook/posts、管理画面「ポスト」、/api/little/posts）  ※第24版：ボートの過去結果の出口 /api/little/boat-history（boat-history.js）  ※第23版：WinTicket を使う定期処理（自動選定・競輪の取得・過去結果DB）を、自分自身へのサービス連携の fetch で動かす（定期実行は配置の指定〈東京〉が効かず、国外の拠点で動くと 477 になるため）  ※第22版：ボートの締切前オッズ（boat-odds.js）  ※第21版：競輪の過去結果DB（hist.js。Brain の CSV の取り込み、不足分の WinTicket 取得、/api/little/history）  ※第20版：トークンの照合の前に、見えない文字（ゼロ幅・改行・空白）と前後の引用符を取り除く（コピー時に2文字混ざって照合できなかったため）  ※第19版：/api/hook/ping の token_invalid に、受け取った値の頭4文字と長さだけを添える（値そのものは出さない。連携の不具合の切り分け用）  ※第18版：/api/hook/… に GET（トークンの確認だけ。連携先の登録時の確認用）  ※第17版：選手コメントをページにそのまま載せる（comment-post.js。停止は comment_post_off）  ※第16版：リトルからの記事の加筆 POST /api/hook/articles（素材と同じトークン。event_id で二重を防ぐ）  ※第15版：ボートの直前情報と前検タイム（boat-before.js）  ※第14版：自動公開の切り替え（設定 auto_publish。オンなら自動選定で作ったページをすぐ公開）  ※第13版：X 配信用サムネイル（thumb.js。/og/ページID/YYYYMMDD.png）、開催ページに og:image、robots.txt で X のカード取得だけ許可  ※第12版：/api/collector/…（GitHub Actions で読んだボートの前日予想 PDF のコメントの受け取り。収集用トークン）  ※第11版：買い目の記録・結果照合・累積の集計（bets.js。/api/hook/bets、管理画面の買い目と成績）  ※第10版：ボートの選手コメント（boat-comments.js。各場サイトから）  ※第9版：リトルが取りに来る置き場（little.js。/api/little/…、リトル用トークン）。競輪の選手コメントの取得（keirin-fetch.js 第3版）  ※第8版：天気の加筆（weather.js）。記事に加筆の行（wp_article_lines）  ※第7版：競輪の取得（keirin-fetch.js）を定期実行に、管理画面の「取得」に競輪の状況  ※第6版：競輪の開催名から場名とグレードの重なりを除く（冠の無い開催は開催名なし）  ※第5版：対象開催の自動選定（select.js）。選んだ開催は下書きでページを作り、コードも発行  ※第4版：ホーム画面に追加したときのアイコン・ファビコン（public/ に置き、静的アセットとして配信）  ※第3版：ボートの公式ダウンロードの取得（boat-fetch.js）を定期実行に。管理画面に取得の状況  ※第2版：ホームに小さくロゴ（文字で再現）
+// ホワイトペーパー（wpboatkeirin.tokyo） worker.js 第46版（2026-12-10）  ※第46版：little_write がオンなら記事も wpl_ で送れる、記事を出さない／出す（hidden）  ※第45版：返還（返還艇・返還額、全部返還は負けにしない）  ※第44版：1Rの4時間前から1Rの時刻の予報（weatherAheadTick）  ※第43版：競走得点の調べを止めた  ※第42版：的中の払戻額（hitYen）  ※第41版：レース種別（rlabel）  ※第40版：ボートのレースごとの結果の取得（boat-result.js）、開催ページへ締切・結果・的中の印・結果一覧の材料  ※第39版：買い目の式ごとの点数  ※第38版：そろえる操作で前の考察を残す選択（keep=first）  ※第37版：同じレースの考察が2本以上なら新しい1本だけ出す（そろえる操作で前の本を race_old に）  ※第36版：考察をそろえる操作で全角・「レース」も読み、読めなかった見出しを返す  ※旧：第35版（2026-12-09）  ※第35版：競走得点のありかを探す一時の調べ（keirin-fetch.js scoreProbe、管理画面に結果）  ※第34版：管理画面から、前の形で届いた考察を新しい形（kind=race・見出し○R）にそろえる（ボンバイエが許可した開催だけ。加筆のみの原則の例外）  ※第33版：考察と買い目をレースごとに組にして右の列に（締切は買い目の無いレースにも）  ※第32版：買い目の圧縮表記と「○R 投票締切 H:MM」  ※第31版：開催ページに記録した買い目を日ごとに出す（解除前は黒塗り）  ※第30版：開催ページの冒頭に出場選手（players.js）、管理画面に競走得点の項目名  ※第29版：開催ページの冒頭に場の基本情報（venues.js・venue-stats.js）、場ごとの集計を毎日（wp_venue_stats）  ※第28版：時事・開催のポストを日付が変わったら消す（posts.js prunePosts）  ※第27版：開催ごとの「無料」（wp_pages.free。オンなら黒塗りも全員に見せ、コードの入力欄を出さない。ボンバイエ決定・案B）  ※第26版：ポストと買い目の送信は、設定 little_write がオンならリトル用トークン（wpl_）でも受け付ける（ボンバイエ決定・案4。記事は wph_ のみ）  ※第25版：X のポストの置き場（posts.js。POST /api/hook/posts、管理画面「ポスト」、/api/little/posts）  ※第24版：ボートの過去結果の出口 /api/little/boat-history（boat-history.js）  ※第23版：WinTicket を使う定期処理（自動選定・競輪の取得・過去結果DB）を、自分自身へのサービス連携の fetch で動かす（定期実行は配置の指定〈東京〉が効かず、国外の拠点で動くと 477 になるため）  ※第22版：ボートの締切前オッズ（boat-odds.js）  ※第21版：競輪の過去結果DB（hist.js。Brain の CSV の取り込み、不足分の WinTicket 取得、/api/little/history）  ※第20版：トークンの照合の前に、見えない文字（ゼロ幅・改行・空白）と前後の引用符を取り除く（コピー時に2文字混ざって照合できなかったため）  ※第19版：/api/hook/ping の token_invalid に、受け取った値の頭4文字と長さだけを添える（値そのものは出さない。連携の不具合の切り分け用）  ※第18版：/api/hook/… に GET（トークンの確認だけ。連携先の登録時の確認用）  ※第17版：選手コメントをページにそのまま載せる（comment-post.js。停止は comment_post_off）  ※第16版：リトルからの記事の加筆 POST /api/hook/articles（素材と同じトークン。event_id で二重を防ぐ）  ※第15版：ボートの直前情報と前検タイム（boat-before.js）  ※第14版：自動公開の切り替え（設定 auto_publish。オンなら自動選定で作ったページをすぐ公開）  ※第13版：X 配信用サムネイル（thumb.js。/og/ページID/YYYYMMDD.png）、開催ページに og:image、robots.txt で X のカード取得だけ許可  ※第12版：/api/collector/…（GitHub Actions で読んだボートの前日予想 PDF のコメントの受け取り。収集用トークン）  ※第11版：買い目の記録・結果照合・累積の集計（bets.js。/api/hook/bets、管理画面の買い目と成績）  ※第10版：ボートの選手コメント（boat-comments.js。各場サイトから）  ※第9版：リトルが取りに来る置き場（little.js。/api/little/…、リトル用トークン）。競輪の選手コメントの取得（keirin-fetch.js 第3版）  ※第8版：天気の加筆（weather.js）。記事に加筆の行（wp_article_lines）  ※第7版：競輪の取得（keirin-fetch.js）を定期実行に、管理画面の「取得」に競輪の状況  ※第6版：競輪の開催名から場名とグレードの重なりを除く（冠の無い開催は開催名なし）  ※第5版：対象開催の自動選定（select.js）。選んだ開催は下書きでページを作り、コードも発行  ※第4版：ホーム画面に追加したときのアイコン・ファビコン（public/ に置き、静的アセットとして配信）  ※第3版：ボートの公式ダウンロードの取得（boat-fetch.js）を定期実行に。管理画面に取得の状況  ※第2版：ホームに小さくロゴ（文字で再現）
 // 構成：GitHub のリポジトリ直下に全ファイルを置き、main への push で自動デプロイ（Workers Builds）。
 //   アイコン類（public/ の中）だけは静的アセットとして配信し、それ以外のアドレスはすべてこのファイルが受け取る。
 //     /p/ページID           … 開催ページ（表のページ）。一般ユーザーが入れるのはここだけ
@@ -128,6 +128,9 @@ async function ensureSchema(env) {
   if (!cols.includes('origin')) await env.DB.prepare('ALTER TABLE wp_pages ADD COLUMN origin TEXT').run();
   // 第27版：wp_pages.free＝1 なら無料（黒塗りも全員に見せる）
   if (!cols.includes('free')) await env.DB.prepare('ALTER TABLE wp_pages ADD COLUMN free INTEGER NOT NULL DEFAULT 0').run();
+  // 第46版：wp_articles.hidden＝1 なら開催ページに出さない（消さない。管理画面で戻せる）
+  const acols = (await env.DB.prepare("SELECT name FROM pragma_table_info('wp_articles')").all()).results.map((c) => c.name);
+  if (!acols.includes('hidden')) await env.DB.prepare('ALTER TABLE wp_articles ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0').run();
   // 第6版：自動で作った競輪のページの開催名から、場名＋競輪とグレードの重なりを取り除く（第5版で作った分の手当て）
   const dup = (await env.DB.prepare("SELECT id, venue_name, meeting_name, grade FROM wp_pages WHERE sport = 'keirin' AND origin = 'auto' AND meeting_name LIKE venue_name || '競輪%'").all()).results;
   for (const r of dup) await env.DB.prepare('UPDATE wp_pages SET meeting_name = ? WHERE id = ?').bind(cleanKeirinName(r.meeting_name, r.venue_name, r.grade), r.id).run();
@@ -404,7 +407,7 @@ async function pageView(request, env, id, ctx) {
   }
   const admin = page.status === 'draft' || (await isAdmin(request, env));
   const unlocked = admin || page.free === 1 || (await unlockedFor(request, env, page));      // 第27版：無料の開催は全員に全部見せる
-  const articles = (await env.DB.prepare("SELECT id, day_no, kind, title, body, created_at FROM wp_articles WHERE page_id = ? AND IFNULL(kind, '') <> 'race_old' ORDER BY id").bind(id).all()).results;
+  const articles = (await env.DB.prepare("SELECT id, day_no, kind, title, body, created_at FROM wp_articles WHERE page_id = ? AND IFNULL(kind, '') <> 'race_old' AND IFNULL(hidden, 0) = 0 ORDER BY id").bind(id).all()).results;
   const secrets = new Map();
   const lines = new Map();
   if (articles.length) {
@@ -515,6 +518,15 @@ async function adminRoute(request, env, url, p, method) {
   if (m && method === 'POST') return adminPageStatus(request, env, m[1]);
   // 第34版：前の形で届いた考察（リトルの記事で、見出しに「○R」を含み、コメント・天気・ニュース・バンク以外）を kind=race・見出し「○R」にそろえる。
   //   記事は加筆のみが原則。2026-12-09 ボンバイエが戸田について作り替えを許可したため、管理画面のボタンからだけ行う（管理ログに前の見出しを残す）
+  // 第46版：記事を出さない／出す（リトルの鍵が漏れたときなどに消す手段）
+  m = /^pages\/([a-z0-9]{10})\/articles\/(\d+)\/hide$/.exec(p);
+  if (m && method === 'POST') {
+    const b = await readBody(request, 200);
+    const h = b && b.hidden ? 1 : 0;
+    const r = await env.DB.prepare('UPDATE wp_articles SET hidden = ? WHERE id = ? AND page_id = ?').bind(h, Number(m[2]), m[1]).run();
+    await adminLog(env, h ? 'article_hide' : 'article_show', m[1], { article_id: Number(m[2]) });
+    return json({ ok: true, changed: r.meta ? r.meta.changes : null });
+  }
   m = /^pages\/([a-z0-9]{10})\/normalize-race$/.exec(p);
   if (m && method === 'POST') {
     const rows = (await env.DB.prepare("SELECT id, kind, title FROM wp_articles WHERE page_id = ? AND source = 'hook' AND kind NOT IN ('comment', 'weather', 'news', 'bank') AND title IS NOT NULL").bind(m[1]).all()).results;
@@ -713,7 +725,7 @@ async function adminPage(env, url, id) {
   if (!page) return json({ ok: false, error: 'not_found' }, 404);
   const t = now(), today = jstDate(t);
   const [articles, codes, views, tries, unlocks] = await Promise.all([
-    env.DB.prepare('SELECT id, day_no, kind, title, body, created_at, source FROM wp_articles WHERE page_id = ? ORDER BY id').bind(id).all(),
+    env.DB.prepare('SELECT id, day_no, kind, title, body, created_at, source, hidden FROM wp_articles WHERE page_id = ? ORDER BY id').bind(id).all(),
     env.DB.prepare('SELECT id, code, valid_from, valid_until, note_url, created_at FROM wp_codes WHERE page_id = ? ORDER BY id DESC').bind(id).all(),
     env.DB.prepare(`SELECT v.day, v.views, (SELECT COUNT(*) FROM wp_m_visitors x WHERE x.page_id = v.page_id AND x.day = v.day) AS visitors FROM wp_m_views v WHERE v.page_id = ? ORDER BY v.day`).bind(id).all(),
     env.DB.prepare('SELECT day, ok, ng FROM wp_m_tries WHERE page_id = ? ORDER BY day').bind(id).all(),
@@ -917,9 +929,9 @@ async function hookArticles(request, env, url) {
   if (url.protocol !== 'https:' && !/^(localhost|127\.0\.0\.1)$/.test(url.hostname)) return json({ ok: false, code: 'https_required' }, 400);
   const mm = bearerToken(request);
   if (!mm) return json({ ok: false, code: 'token_missing' }, 401);
-  let hk = null;
-  try { hk = JSON.parse((await getSetting(env, 'hook')) || 'null'); } catch (e) { hk = null; }
-  if (!hk || !hk.hash || hk.hash !== (await sha256hex('wph|' + mm[1]))) return json({ ok: false, code: 'token_invalid' }, 401);
+  // 第46版（2026-12-10 ボンバイエ決定）：little_write がオンの間は、記事もリトル用トークン（wpl_）で送れる。出してはいけない記事は管理画面で「出さない」にできる
+  const who = await hookAuth(env, mm, true);
+  if (!who) return json({ ok: false, code: 'token_invalid' }, 401);
   const b = await readBody(request, 60000);
   if (!b) return json({ ok: false, code: 'bad_json' }, 400);
   const eventId = String(b.event_id || '').trim();
@@ -1029,7 +1041,7 @@ function bearerToken(request) {
 async function hookPing(request, env) {
   const mm = bearerToken(request) || /^(wph_\S+)$/.exec(request.headers.get('X-API-Key') || '');
   if (!mm) return json({ ok: false, code: 'token_missing' }, 401);
-  if ((await hookAuth(env, mm, true)) === 'little') return json({ ok: true, service: 'whitepaper', token: 'little', endpoints: ['POST /api/hook/posts', 'POST /api/hook/bets'] });
+  if ((await hookAuth(env, mm, true)) === 'little') return json({ ok: true, service: 'whitepaper', token: 'little', endpoints: ['POST /api/hook/posts', 'POST /api/hook/bets', 'POST /api/hook/articles'] });
   let hk = null;
   try { hk = JSON.parse((await getSetting(env, 'hook')) || 'null'); } catch (e) { hk = null; }
   if (!hk || !hk.hash || hk.hash !== (await sha256hex('wph|' + mm[1]))) return json({ ok: false, code: 'token_invalid', received: { head: mm[1].slice(0, 4), length: mm[1].length }, issued: !!(hk && hk.hash), issued_at: hk && hk.hash ? hk.at : null }, 401);
