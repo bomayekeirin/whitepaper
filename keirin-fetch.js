@@ -1,4 +1,4 @@
-// ホワイトペーパー keirin-fetch.js 第6版（2026-12-08）  ※第6版：払戻・着順の読み方を関数に分けた（過去結果 hist.js と共用。動きは同じ）  ※第5版：締切前のオッズ（60・30・10・3分前の4回。3連単・3連複・2車単・2車複・ワイド）  ※第4版：払戻に2車複（quinella）・ワイド（quinellaPlace）を追加（項目名は Brain の WT_RESULT_FIELDS と同じ）  ※第3版：選手コメント（前検日・レース後）の取得  ※第2版：開催コード探しの失敗を記録、今すぐ取得では1時間の待ちを飛ばす、対象の開催を状況に出す
+// ホワイトペーパー keirin-fetch.js 第7版（2026-12-09）  ※第7版：出走表の生データを 20000 字まで保存  ※第6版：払戻・着順の読み方を関数に分けた（過去結果 hist.js と共用。動きは同じ）  ※第5版：締切前のオッズ（60・30・10・3分前の4回。3連単・3連複・2車単・2車複・ワイド）  ※第4版：払戻に2車複（quinella）・ワイド（quinellaPlace）を追加（項目名は Brain の WT_RESULT_FIELDS と同じ）  ※第3版：選手コメント（前検日・レース後）の取得  ※第2版：開催コード探しの失敗を記録、今すぐ取得では1時間の待ちを飛ばす、対象の開催を状況に出す
 // 競輪の取得（WinTicket）。対象は開催ページのある開催だけ。AI は使わない。取り方は BattleBank と同じ（Worker は東京配置）。
 //   ・開催の JSON（cups/{開催コード}）：日程（schedules）とレース一覧（races）→ keirin_races。1開催1時間に1回
 //   ・出走表（fields=race,entries,players）と並び予想（fields=linePrediction）：当日・翌日のレース。発走前に2時間ごと取り直す
@@ -169,7 +169,7 @@ async function refreshCards(env, budget) {
       stmts.push(env.DB.prepare('INSERT INTO keirin_entries (race_date, venue_id, race_no, car_no, player_id, name, prefecture, term, class, grp, absent, raw) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
         .bind(r.race_date, r.venue_id, r.race_no, e.number, e.playerId == null ? null : String(e.playerId), typeof pl.name === 'string' ? pl.name : null,
           typeof pl.prefecture === 'string' ? pl.prefecture : null, Number.isInteger(pl.term) ? pl.term : null, Number.isInteger(pl.class) ? pl.class : null,
-          Number.isInteger(pl.group) ? pl.group : null, e.absent ? 1 : 0, JSON.stringify({ entry: e, player: pl }).slice(0, 4000)));
+          Number.isInteger(pl.group) ? pl.group : null, e.absent ? 1 : 0, JSON.stringify({ entry: e, player: pl }).slice(0, 20000)));      // 第7版：4000字で切ると JSON が壊れ、競走得点などを読めないため 20000 字に
     }
     if (j.race) stmts.push(env.DB.prepare('UPDATE keirin_races SET race_json = ?, cancel = ?, status = ? WHERE race_date = ? AND venue_id = ? AND race_no = ?')
       .bind(JSON.stringify(j.race).slice(0, 4000), j.race.cancel ? 1 : 0, Number.isFinite(j.race.status) ? j.race.status : null, r.race_date, r.venue_id, r.race_no));

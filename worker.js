@@ -528,6 +528,14 @@ async function adminRoute(request, env, url, p, method) {
     const score = sample ? { race_date: sample.race_date, venue_id: sample.venue_id, race_no: sample.race_no, car_no: sample.car_no, name: sample.name, candidates: scoreCandidates(sample.raw), fixed: await getSetting(env, 'keirin_score_key') } : null;
     return json({ ok: true, ...(await keirinStatus(env)), score });
   }
+  if (method === 'POST' && p === 'keirin/score-key') {
+    const b = await readBody(request);
+    const k = b && typeof b.key === 'string' ? b.key.trim().slice(0, 120) : '';
+    if (k && !/^[A-Za-z0-9_.\[\]]+$/.test(k)) return json({ ok: false, error: 'invalid' }, 400);
+    await setSetting(env, 'keirin_score_key', k);
+    await adminLog(env, 'keirin_score_key', null, { key: k });
+    return json({ ok: true, key: k });
+  }
   if (method === 'POST' && p === 'keirin') {
     const b = await readBody(request);
     if (b && typeof b.off === 'boolean') await setSetting(env, 'keirin_fetch_off', b.off ? '1' : '0');

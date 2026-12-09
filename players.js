@@ -1,4 +1,4 @@
-// ホワイトペーパー players.js 第1版（2026-12-09）
+// ホワイトペーパー players.js 第3版（2026-12-09）  ※第3版：競走得点の候補を広げる（名前を問わず、小数のある 20〜150 の数値の項目。入れ子も）。本番の高知で score・point を含む項目が見つからず得点が出なかったため。管理画面で項目を選んで固定する  ※第2版：ボートも（級別 A1・A2・B1・B2 ごとに、名前の右に全国勝率。番組表の値）
 // 開催ページの冒頭（バンク情報の下）に置く「出場選手」。競輪だけ。AI は使わない。
 //   選手：その開催の出走表（keirin_entries）に載った選手。全レースで欠場の選手は除く
 //   級：出たレースの級（WinTicket のレースの class「S級」「A級」「L級」。L級はガールズ）
@@ -7,14 +7,27 @@
 //   並び：級ごとに競走得点の高い順（得点が無ければ出走表の順）
 
 const CLASS_LABEL = { 'S級': 'S級', 'A級': 'A級', 'L級': 'ガールズ' };
-const SCORE_RE = /"([A-Za-z]*(?:[Ss]core|[Pp]oint)[A-Za-z]*)":\s*(\d{2,3}(?:\.\d+)?)\b/g;
-
-// 生データの文字列から、得点らしい項目の候補（名前→値）
+// 生データ（JSON）の数値の項目を、入れ子は「親.子」の名前で平らにする（配列は [0] だけ）
+function flat(o, pre, out, depth) {
+  if (depth > 4 || o == null) return out;
+  if (Array.isArray(o)) { if (o.length) flat(o[0], pre + '[0]', out, depth + 1); return out; }
+  if (typeof o === 'object') { for (const [k, v] of Object.entries(o)) flat(v, pre ? pre + '.' + k : k, out, depth + 1); return out; }
+  if (typeof o === 'number' || (typeof o === 'string' && /^\d{2,3}\.\d+$/.test(o))) out[pre] = Number(o);
+  return out;
+}
+function parseRaw(raw) { try { return JSON.parse(raw); } catch (e) { return null; } }
+// 得点らしい項目の候補（名前→値）：小数のある 20〜150 の数値。名前に score・point を含むものは整数でも候補
 export function scoreCandidates(raw) {
+  const j = parseRaw(raw);
+  let all = j ? flat(j, '', {}, 0) : null;
+  if (!all) {      // 生データは4000字で切って保存している（keirin-fetch.js 第6版まで）。読めないときは文字列から拾う
+    all = {};
+    for (const m of String(raw || '').matchAll(/"(\w+)":\s*"?(\d{2,3}(?:\.\d+)?)"?[,}]/g)) if (!(m[1] in all)) all[m[1]] = Number(m[2]);
+  }
   const out = {};
-  for (const m of String(raw || '').matchAll(SCORE_RE)) {
-    const v = Number(m[2]);
-    if (v >= 20 && v <= 150 && !(m[1] in out)) out[m[1]] = v;
+  for (const [k, v] of Object.entries(all)) {
+    if (!(v >= 20 && v <= 150)) continue;
+    if (!Number.isInteger(v) || /score|point/i.test(k)) out[k] = v;
   }
   return out;
 }
@@ -22,12 +35,31 @@ export function scoreCandidates(raw) {
 function pickScore(raw, fixedKey) {
   const c = scoreCandidates(raw);
   if (fixedKey) return fixedKey in c ? { key: fixedKey, v: c[fixedKey] } : null;
-  // 名前に race か average を含むものを優先
-  const keys = Object.keys(c).sort((a, b) => (/race|average/i.test(b) ? 1 : 0) - (/race|average/i.test(a) ? 1 : 0));
+  // 固定していないときは、名前に score・point を含むものだけ自動で使う（それ以外は管理画面で選んでから）
+  const keys = Object.keys(c).filter((k) => /score|point/i.test(k)).sort((a, b) => (/race|average/i.test(b) ? 1 : 0) - (/race|average/i.test(a) ? 1 : 0));
   return keys.length ? { key: keys[0], v: c[keys[0]] } : null;
 }
 
+// ボート：節の番組表（boat_entries）に載った選手。級別ごと、全国勝率の高い順
+async function boatPlayers(env, page) {
+  const rows = (await env.DB.prepare(
+    `SELECT reg_no, name_b, class, nat_win_rate, MIN(race_date || printf('%02d', race_no) || lane) AS o FROM boat_entries
+      WHERE jcd = ? AND race_date >= ? AND race_date <= ? GROUP BY reg_no ORDER BY o`
+  ).bind(page.venue_code, page.start_date, page.end_date).all()).results;
+  if (!rows.length) return null;
+  const groups = [];
+  for (const cls of ['A1', 'A2', 'B1', 'B2']) {
+    const items = rows.filter((r) => r.class === cls).sort((a, b) => (b.nat_win_rate ?? -1) - (a.nat_win_rate ?? -1))
+      .map((r) => ({ name: String(r.name_b || '').replace(/[\s　]+/g, ''), score: r.nat_win_rate }));
+    if (items.length) groups.push({ label: cls, items });
+  }
+  const other = rows.filter((r) => !['A1', 'A2', 'B1', 'B2'].includes(r.class));
+  if (other.length) groups.push({ label: '級別不明', items: other.map((r) => ({ name: String(r.name_b || '').replace(/[\s　]+/g, ''), score: r.nat_win_rate })) });
+  return groups.length ? { title: '出場選手', groups, score_label: '全国勝率' } : null;
+}
+
 export async function playersBlock(env, page) {
+  if (page.sport === 'boat') return boatPlayers(env, page);
   if (page.sport !== 'keirin') return null;
   const rows = (await env.DB.prepare(
     `SELECT e.player_id, e.name, e.absent, e.raw, e.race_date, e.race_no, e.car_no, r.race_json FROM keirin_entries e
