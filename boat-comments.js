@@ -1,4 +1,4 @@
-// ホワイトペーパー boat-comments.js 第2版（2026-12-08）  ※第2版：前日予想 PDF のコメント（GitHub Actions の Python で読み、/api/collector/… で受け取る）
+// ホワイトペーパー boat-comments.js 第3版（2026-12-09）  ※第3版：戸田の記者寸評（公式サイトの出走表のコメント XML）  ※第2版：前日予想 PDF のコメント（GitHub Actions の Python で読み、/api/collector/… で受け取る）
 // ボートの選手コメント。公式（boatrace.jp）に無いため、各場の公式サイトなどから場ごとに読む（2026-12-08 ボンバイエ「やれるだけやって」）。
 //   発言は手を加えずに保存する（要約はリトル）。対象は開催ページのある節だけ。AI は使わない。
 //   読み方（場ごと。2026-12-08 実測）：
@@ -28,7 +28,7 @@ const CMS = {
 // 場ごとの読み方（複数あれば全部試す）
 export const BOAT_COMMENT_SOURCES = {
   '05': ['cms'], '06': ['cms'], '08': ['cms'], '09': ['cms'], '10': ['cms', 'mikuni'], '13': ['cms'],
-  '18': ['cms'], '19': ['cms'], '20': ['cms'], '21': ['cms'], '24': ['omura'],
+  '18': ['cms'], '19': ['cms'], '20': ['cms'], '21': ['cms'], '24': ['omura'], '02': ['toda'],
 };
 
 // 前日予想 PDF の様式を確かめた場（2026-12-08：とこなめで42人分を確認。若松は同じ様式の見本〈検索結果〉から。下関・多摩川・三国・尼崎は別の様式で未対応）
@@ -65,6 +65,17 @@ export function parseCms(html) {
   }
   return out;
 }
+// 戸田：公式サイトの出走表の「記者寸評」。/xml/kaisai/YYYYMMDD/race_table_comment_RR.xml（record ごとに teiban・toban・comment）。開催日の朝10時ごろ出る（2026-12-09 実測）
+export function parseToda(xml) {
+  const out = [];
+  for (const m of String(xml || '').matchAll(/<record>([\s\S]*?)<\/record>/g)) {
+    const reg = (/<toban>\s*(\d{4})\s*<\/toban>/.exec(m[1]) || [])[1];
+    const text = ((/<comment>([\s\S]*?)<\/comment>/.exec(m[1]) || [])[1] || '').replace(/<!\[CDATA\[|\]\]>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').trim();
+    if (reg && text) out.push({ reg_no: Number(reg), kind: 'comment', text });
+  }
+  return out;
+}
+
 export function parseMikuni(html) {
   const nos = [...html.matchAll(/<td class="racer-no[^"]*"[^>]*>([\s\S]*?)<\/td>/g)].map((m) => strip(m[1]));
   const memos = [...html.matchAll(/<td class="racer-memo[^"]*"[^>]*>([\s\S]*?)<\/td>/g)].map((m) => strip(m[1]));
@@ -165,6 +176,9 @@ export async function boatCommentTick(env) {
           } else if (src === 'mikuni') {
             const r = await getHtml(`http://www.mikuniks-web.jp/races/${n}`, false);
             await save(env, date, p.jcd, src, parseMikuni(r.text), n, 'http_' + r.status);
+          } else if (src === 'toda') {
+            const r = await getHtml(`https://www.boatrace-toda.jp/xml/kaisai/${ymd8(date)}/race_table_comment_${String(n).padStart(2, '0')}.xml`, false);
+            await save(env, date, p.jcd, src, r.status === 200 ? parseToda(r.text) : [], n, 'http_' + r.status);
           }
         }
       }
