@@ -240,12 +240,31 @@ async function fillFirstPost(env) {
 
 export async function selectStatus(env) {
   await fillFirstPost(env);
-  const picks = (await env.DB.prepare('SELECT * FROM wp_auto_picks WHERE race_date >= ? ORDER BY race_date DESC, sport, slot LIMIT 40').bind(addDays(jstDate(), -2)).all()).results;
+  const picks = (await env.DB.prepare('SELECT * FROM wp_auto_picks WHERE race_date >= ? ORDER BY race_date DESC, sport, slot LIMIT 120').bind(addDays(jstDate(), -7)).all()).results;   // 2026-12-10：横に送って7日前まで
+  // 2026-12-10：今日の開催ページの URL の一覧（その日の1Rの早い順）。管理画面の「URL を一括コピー」
+  const today = jstDate();
+  const pg = (await env.DB.prepare("SELECT id, sport, venue_code, venue_name, start_date, end_date, days, status, first_post FROM wp_pages WHERE status != 'closed' AND start_date <= ? AND end_date >= ?").bind(today, today).all()).results;
+  const urls = [];
+  for (const p of pg) {
+    let first = null;
+    if (p.sport === 'boat') {
+      const r = await env.DB.prepare('SELECT MIN(deadline) AS d FROM boat_races WHERE race_date = ? AND jcd = ?').bind(today, p.venue_code).first().catch(() => null);
+      if (r && r.d) first = Math.floor(Date.parse(`${today}T${r.d}:00+09:00`) / 1000);
+    } else {
+      const r = await env.DB.prepare('SELECT MIN(start_at) AS d FROM keirin_races WHERE race_date = ? AND venue_id = ?').bind(today, p.venue_code).first().catch(() => null);
+      if (r && r.d) first = r.d;
+    }
+    const day = Math.round((Date.parse(today + 'T00:00:00+09:00') - Date.parse(p.start_date + 'T00:00:00+09:00')) / 86400000) + 1;
+    const dn = day === 1 ? '初日' : day === p.days ? '最終日' : `${day}日目`;
+    const title = (p.sport === 'boat' ? 'ボートレース' + p.venue_name : p.venue_name + '競輪') + ' ' + dn;
+    urls.push({ id: p.id, title, status: p.status, first: first || (p.first_post && p.start_date === today ? Math.floor(Date.parse(`${today}T${p.first_post}:00+09:00`) / 1000) : null), url: `https://wpboatkeirin.tokyo/p/${p.id}` });
+  }
+  urls.sort((a, b) => (a.first || 9e12) - (b.first || 9e12));
   const last = await env.DB.prepare("SELECT value FROM wp_settings WHERE name = 'auto_select_result'").first();
   const off = await env.DB.prepare("SELECT value FROM wp_settings WHERE name = 'auto_select_off'").first();
   const pub = await env.DB.prepare("SELECT value FROM wp_settings WHERE name = 'auto_publish'").first();
   const drafts = await env.DB.prepare("SELECT COUNT(*) AS n FROM wp_pages WHERE origin = 'auto' AND status = 'draft' AND end_date >= ?").bind(jstDate()).first();
-  return { picks, last: last ? JSON.parse(last.value) : null, off: !!(off && off.value === '1'), auto_publish: !!(pub && pub.value === '1'), auto_drafts: drafts ? drafts.n : 0 };
+  return { picks, last: last ? JSON.parse(last.value) : null, off: !!(off && off.value === '1'), auto_publish: !!(pub && pub.value === '1'), auto_drafts: drafts ? drafts.n : 0, urls, today };
 }
 
 // 確認用：候補だけを返す（ページは作らない）

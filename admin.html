@@ -46,6 +46,9 @@ pre.copy{white-space:pre-wrap;word-break:break-all;background:#f7f7f5;border:1px
 .err{color:#b00020;font-size:13px;margin-top:6px}
 .ok{color:#126b2c;font-size:13px;margin-top:6px}
 /* 表は画面の幅に収め、はみ出す分は表の中を指で横に送って見る */
+div.hs{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;gap:12px}
+div.hp{flex:0 0 100%;scroll-snap-align:start;min-width:0}
+pre.urls{white-space:pre-wrap;font-size:12px;background:#f6f6f6;border-radius:6px;padding:8px;margin:6px 0;max-height:180px;overflow-y:auto}
 div.sbox{max-height:118px;overflow-y:auto;-webkit-overflow-scrolling:touch;border:1px solid #e2e2e2;border-radius:6px;margin:4px 0}
 div.sbox table{margin:0}
 table{border-collapse:collapse;font-size:13px;display:block;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
@@ -176,15 +179,21 @@ function selectCard(main) {
     var ORD = { morning: 0, day: 1, nighter: 2, midnight: 3 };
     j.picks.slice().sort(function (a, b) { return (a.sport === b.sport ? 0 : a.sport === 'keirin' ? -1 : 1) || ORD[a.slot] - ORD[b.slot]; })
       .forEach(function (x) { (byDate[x.race_date] = byDate[x.race_date] || []).push(x); });
-    Object.keys(byDate).sort().reverse().slice(0, 2).forEach(function (d) {
-      html += '<h3>' + d.slice(5).replace('-', '/') + '</h3><table>' + byDate[d].map(function (x) {
+    // 2026-12-10：日ごとの小窓を横に並べ、右へ送ると前の日（最初は今日を表示）
+    var days = Object.keys(byDate).sort().reverse();
+    html += '<div class="hs" id="selhs">';
+    days.forEach(function (d) {
+      html += '<div class="hp" data-d="' + d + '"><h3>' + d.slice(5).replace('-', '/') + (d === j.today ? '（今日）' : '') + '</h3><table>' + byDate[d].map(function (x) {
         var det = {}; try { det = JSON.parse(x.detail || '{}'); } catch (e) {}
         var what = det.pick ? E(det.pick.venue + ' ' + det.pick.grade + ' ' + (det.pick.first_post || '')) : det.page ? '〜' + E(det.end_date || '') : '';
         return '<tr><td><span class="sp ' + x.sport + '">' + (x.sport === 'boat' ? 'ボ' : '輪') + '</span>' + SLOT[x.slot] + '</td><td>' + (REASON[x.reason] || x.reason) + '</td><td>' + what + '</td></tr>';
-      }).join('') + '</table>';
+      }).join('') + '</table></div>';
     });
+    html += '</div>' + (days.length > 1 ? '<div class="muted">右へ送ると前の日</div>' : '');
     if (j.last && (j.last.keirin && j.last.keirin.error || j.last.boat && j.last.boat.error)) html += '<div class="err">前回の選定でエラー：' + E((j.last.keirin && j.last.keirin.error) || '') + ' ' + E((j.last.boat && j.last.boat.error) || '') + '</div>';
     $('#selm').outerHTML = html || '<div class="muted">まだ選定していません（毎日18〜23時に翌日分）</div>';
+    var hs = document.getElementById('selhs');
+    if (hs) { var tp = hs.querySelector('[data-d="' + j.today + '"]'); if (tp) hs.scrollLeft = tp.offsetLeft - hs.offsetLeft; }
     var b1 = document.createElement('button'); b1.className = 's'; b1.textContent = '今すぐ選定';
     b1.onclick = function () { b1.textContent = '選定中…'; api('select', { method: 'POST', body: { run: true } }).then(function () { home(); }); };
     var b2 = document.createElement('button'); b2.className = 's'; b2.textContent = j.off ? '自動選定を再開' : '自動選定を止める';
@@ -202,6 +211,17 @@ function selectCard(main) {
       pa.appendChild(b4);
     }
     c.appendChild(pa);
+    // 2026-12-10：今日の開催ページの URL を一括コピー（1R の早い順。タイトルの下に URL）
+    var uc = document.createElement('div'); uc.style.marginTop = '14px';
+    var us = (j.urls || []);
+    var txt = us.map(function (u) { return u.title + (u.status === 'draft' ? '（下書き）' : '') + '\n' + u.url; }).join('\n\n');
+    uc.innerHTML = '<div>URL を一括コピー（今日の開催 ' + us.length + '件・1Rの早い順）</div>' + (us.length ? '<pre class="urls">' + E(txt) + '</pre>' : '<div class="muted">今日の開催ページはありません</div>');
+    if (us.length) {
+      var b5 = document.createElement('button'); b5.className = 's'; b5.textContent = 'すべての URL をコピー';
+      b5.onclick = function () { navigator.clipboard.writeText(txt).then(function () { b5.textContent = 'コピーしました'; setTimeout(function () { b5.textContent = 'すべての URL をコピー'; }, 1500); }); };
+      uc.appendChild(b5);
+    }
+    c.appendChild(uc);
   });
 }
 
