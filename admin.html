@@ -467,7 +467,7 @@ function postView() {
     var total = r.counts.reduce(function (a, c) { return a + (c.new || 0); }, 0);
     var chips = '<div class="chips"><button data-c=""' + (postState.cat === '' ? ' class="on"' : '') + '>すべて<span class="n">' + total + '</span></button>' +
       Object.keys(r.categories).map(function (k) { return '<button data-c="' + k + '"' + (postState.cat === k ? ' class="on"' : '') + '>' + E(r.categories[k]) + '<span class="n">' + ((cnt[k] && cnt[k].new) || 0) + '</span></button>'; }).join('') + '</div>';
-    $('#pc0').outerHTML = '<div id="pc0">' + chips + '<div class="muted">数字は未使用の本数。最後に届いた時刻：' + (r.last_received ? fmt(r.last_received) : 'まだ') + '</div>' +
+    $('#pc0').outerHTML = '<div id="pc0">' + chips + '<div class="muted">数字は未使用の本数。時事・開催は届いた日の 23:59 で消える。最後に届いた時刻：' + (r.last_received ? fmt(r.last_received) : 'まだ') + '</div>' +
       '<label style="display:flex;align-items:center;gap:6px;margin-top:8px"><input type="checkbox" id="pall" style="width:auto"' + (postState.all ? ' checked' : '') + '>コピー済みも表示</label></div>';
     document.querySelectorAll('#pc0 .chips button').forEach(function (b) { b.onclick = function () { postState.cat = b.dataset.c; load(); }; });
     $('#pall').onchange = function () { postState.all = this.checked; load(); };

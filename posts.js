@@ -1,4 +1,4 @@
-// ホワイトペーパー posts.js 第1版（2026-12-09）
+// ホワイトペーパー posts.js 第2版（2026-12-09）  ※第2版：時事・開催のポストは、届いた日の 23:59（日本時間）までで消す（翌日に古い情報を使わないため。ボンバイエ指示）
 // X に出すポストの置き場。文面はリトル（lhh）が作り、POST /api/hook/posts で送ってくる（3時間おきに10本の想定）。
 // 管理画面「ポスト」でカテゴリごとに並べ、コピーして X に貼る。こちらは文面に手を加えない（字数の確認だけ）。
 //   カテゴリ：keirin_general（競輪総合）・boat_general（ボート総合）・keirin_news（競輪時事）・boat_news（ボート時事）・keirin_meeting（競輪開催）・boat_meeting（ボート開催）
@@ -98,4 +98,14 @@ export async function littlePosts(env, sp) {
     .bind(now() - days * 86400).all()).results;
   return { ok: true, categories: POST_CATEGORIES, limit: POST_LIMIT, days, count: rows.length, posts: rows,
     notes: { status: 'new＝まだ使っていない、copied＝運営者がコピーした（X に出した可能性が高い）、discarded＝使わないにした', weight: 'X の数え方。日本語は1字＝2、英数字の多くは1、URL は23。280まで' } };
+}
+
+// 第2版：時事（keirin_news・boat_news）と開催（keirin_meeting・boat_meeting）は、届いた日の終わり（日本時間 0:00 になったら）に消す。総合は残す
+//   その日限りの中身で、翌日以降に残ると古い情報（開幕日・何日目のずれなど）を誤って使う恐れがあるため（2026-12-09 ボンバイエ指示）
+export const DAILY_CATEGORIES = ['keirin_news', 'boat_news', 'keirin_meeting', 'boat_meeting'];
+export async function prunePosts(env) {
+  const t = now();
+  const todayStart = Math.floor(Date.parse(new Date((t + 9 * 3600) * 1000).toISOString().slice(0, 10) + 'T00:00:00+09:00') / 1000);
+  const r = await env.DB.prepare(`DELETE FROM wp_posts WHERE category IN (${DAILY_CATEGORIES.map(() => '?').join(',')}) AND created_at < ?`).bind(...DAILY_CATEGORIES, todayStart).run();
+  return r.meta.changes;
 }
