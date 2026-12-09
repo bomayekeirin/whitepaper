@@ -1,4 +1,4 @@
-// ホワイトペーパー page.js 第17版（2026-12-09）  ※第17版：「（H:MM加筆済み）」は天気の行だけに付ける  ※第16版：考察の本文は太字にせず、本文に書かれた買い目の行は出さない  ※第15版：考察の見出しの全角数字・「レース」も読む  ※旧：第14版（2026-12-09）  ※第14版：考察と買い目をレースごとに組にし、その日の情報（コメント・天気・ニュース）の右の列から大見出し「考察と買い目」で並べる  ※第13版：買い目はレースごとに段を分け「○R 投票締切 H:MM」（○R と時刻は中太）、式ごとに1行で圧縮表記  ※第12版：記録した買い目（wp_bets）を日ごとの「買い目」として出す（解除前は黒塗り。中身は HTML に入れない）  ※第11版：前の版で作ったコメント記事の見出し（「選手コメント（前検日）」など）も新しい呼び方で出す  ※第10版：出場選手を3列に（得点の高い順に左上から下へ、次の列へ）  ※第9版：コンテンツの大見出し（バンク情報・出場選手・選手コメントなど）はいつも出し、大見出しだけ下線。選手コメントは大見出し「前検日選手コメント」等の下にレースごとの「1R」。競走得点の小数点以下をさらに小さく  ※第8版：バンク情報の下に「出場選手」（級ごとの中見出し、名前の右に競走得点を小さく、2列で縦に並べる）  ※第7版：冒頭に場の基本情報（バンク情報／水面情報。開くたびにその時点の値で作り、保存しない。ボンバイエ指示の統一事項）  ※第6版：①車番と選手名を少し太く（500。選手コメントの行は自動、ほかの記事は［太］…［／太］）②文字量が多いときは、開いた直後の引きを強くし、紙の周りの白い余白も見えるようにする（ボンバイエ指示）  ※第5版：ズームの吸着（読める倍率の近くで指を離すと、近い段が画面の中央に収まるよう横位置を合わせる）  ※第4版：書体を Noto Sans Mono（英数字）＋Noto Sans JP（日本語）に（「Noto Sans Mono JP」は配布されておらず読み込めていなかった）。og:image  ※第3版：加筆の行（行ごとに加筆時刻）  ※第2版：アイコンの指定
+// ホワイトペーパー page.js 第18版（2026-12-09）  ※第18版：考察と買い目・買い目の「○R」を 18px に（共通）  ※第17版：「（H:MM加筆済み）」は天気の行だけに付ける  ※第16版：考察の本文は太字にせず、本文に書かれた買い目の行は出さない  ※第15版：考察の見出しの全角数字・「レース」も読む  ※旧：第14版（2026-12-09）  ※第14版：考察と買い目をレースごとに組にし、その日の情報（コメント・天気・ニュース）の右の列から大見出し「考察と買い目」で並べる  ※第13版：買い目はレースごとに段を分け「○R 投票締切 H:MM」（○R と時刻は中太）、式ごとに1行で圧縮表記  ※第12版：記録した買い目（wp_bets）を日ごとの「買い目」として出す（解除前は黒塗り。中身は HTML に入れない）  ※第11版：前の版で作ったコメント記事の見出し（「選手コメント（前検日）」など）も新しい呼び方で出す  ※第10版：出場選手を3列に（得点の高い順に左上から下へ、次の列へ）  ※第9版：コンテンツの大見出し（バンク情報・出場選手・選手コメントなど）はいつも出し、大見出しだけ下線。選手コメントは大見出し「前検日選手コメント」等の下にレースごとの「1R」。競走得点の小数点以下をさらに小さく  ※第8版：バンク情報の下に「出場選手」（級ごとの中見出し、名前の右に競走得点を小さく、2列で縦に並べる）  ※第7版：冒頭に場の基本情報（バンク情報／水面情報。開くたびにその時点の値で作り、保存しない。ボンバイエ指示の統一事項）  ※第6版：①車番と選手名を少し太く（500。選手コメントの行は自動、ほかの記事は［太］…［／太］）②文字量が多いときは、開いた直後の引きを強くし、紙の周りの白い余白も見えるようにする（ボンバイエ指示）  ※第5版：ズームの吸着（読める倍率の近くで指を離すと、近い段が画面の中央に収まるよう横位置を合わせる）  ※第4版：書体を Noto Sans Mono（英数字）＋Noto Sans JP（日本語）に（「Noto Sans Mono JP」は配布されておらず読み込めていなかった）。og:image  ※第3版：加筆の行（行ごとに加筆時刻）  ※第2版：アイコンの指定
 // 開催ページ（表のページ）の HTML を作る。白背景・文字だけ・等幅。
 //   ・黒塗りの中身は、解除されていない人には HTML に入れない（長さだけ合わせた伏せ字を置く）
 //   ・ページの変更は加筆だけ。記事ごとに、公開後に足したものは「H:MM（加筆済み）」を付ける
@@ -158,14 +158,14 @@ export function renderPage(p) {
       const big = prev && prev.kind === 'predrace' ? '' : H2('考察と買い目');
       const last = Math.max(0, ...a.notes.map((n) => n.created_at));
       const added = '';   // 第17版：加筆済みの印は天気だけ（ボンバイエ指示）
-      const head = `<p class="rh"><b class="b">${a.race_no}R</b>　投票締切${a.deadline ? ` <b class="b">${esc(a.deadline)}</b>` : ''}${added}</p>`;
+      const head = `<p class="rh"><b class="b rn">${a.race_no}R</b>　投票締切${a.deadline ? ` <b class="b">${esc(a.deadline)}</b>` : ''}${added}</p>`;
       const notes = a.notes.map((n) => { const sec = secrets.get(n.id) || new Map(); return renderBody(predBody(n.body, sec), sec, unlocked, n.kind); }).join('');
       const bl = a.lines && a.lines.length ? `<p class="bt">${a.lines.map((l) => (l.label ? esc(l.label) + ' ' : '') + (unlocked ? numWrap(esc(l.text)) : red(l.text))).join('<br>')}</p>` : '';
       return `<article id="a${a.id}">${big}${head}${notes}${bl}</article>`;
     }
     if (a.kind === 'bets') {
       const red = (t) => '<span class="redact">' + '&nbsp;'.repeat(Math.max(4, [...t].reduce((n, ch) => n + (/[ -~]/.test(ch) ? 1 : 2), 0))) + '</span>';
-      const rh = (r) => `<b class="b">${r.race_no}R</b>　投票締切${r.deadline ? ` <b class="b">${esc(r.deadline)}</b>` : ''}`;
+      const rh = (r) => `<b class="b rn">${r.race_no}R</b>　投票締切${r.deadline ? ` <b class="b">${esc(r.deadline)}</b>` : ''}`;
       const ln = (l) => (l.label ? esc(l.label) + ' ' : '') + (unlocked ? numWrap(esc(l.text)) : red(l.text));
       return `<article id="ab${a.day_no}">${H2(a.title)}${a.races.map((r) => `<p class="bt">${rh(r)}<br>${r.lines.map(ln).join('<br>')}</p>`).join('')}</article>`;
     }
@@ -227,6 +227,7 @@ ul.pl li{font-size:14px;line-height:1.95;break-inside:avoid;white-space:nowrap}
 .sd{font-size:8px}
 p.bt{margin:0 0 16px}
 p.rh{margin:0 0 6px}
+.rn{font-size:18px}
 .u{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:6px}
 h3 .add{font-weight:300;font-size:13px;letter-spacing:0;margin-left:6px}
 .redact{background:#111;color:#111;padding:2px 0;user-select:none}
