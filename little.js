@@ -7,6 +7,7 @@
 //     GET /api/little/meeting/ページID?date=…     … 開催の束。date を付けるとその日だけ（付けないと全日程）
 //   束はその都度 DB から組み立てる（取得のたびに作り直さない）。発言・数値は手を加えずに入れる。
 
+import { venueInfo, venueStats } from './venue-stats.js';
 const now = () => Math.floor(Date.now() / 1000);
 const jstDate = (ts = now()) => new Date((ts + 9 * 3600) * 1000).toISOString().slice(0, 10);
 const addDays = (ymd, n) => jstDate(Math.floor(Date.parse(ymd + 'T12:00:00+09:00') / 1000) + n * 86400);
@@ -82,11 +83,13 @@ export async function littleMeeting(env, page, date) {
       boat_titles: (await env.DB.prepare('SELECT race_date, title, day_no FROM boat_meetings WHERE jcd = ? AND race_date >= ? AND race_date <= ? ORDER BY race_date').bind(page.venue_code, page.start_date, page.end_date).all()).results,
       zenken: (await env.DB.prepare('SELECT reg_no, motor_no, motor_2ren, boat_no, boat_2ren, zenken_time, fetched_at FROM boat_zenken WHERE first_date = ? AND jcd = ? ORDER BY zenken_time').bind(page.start_date, page.venue_code).all()).results,
     };
+  // 場の基本情報（venues.js）と自前の集計（wp_venue_stats）
+  extra.venue = { info: venueInfo(page.sport, page.venue_code), stats: await venueStats(env, page.sport, page.venue_code) };
   // この開催で記録した買い目と照合の結果（振り返り用）
   const bq = date ? env.DB.prepare('SELECT race_date, race_no, bet_type, combo, stake, pattern, attrs, status, payout_yen, return_yen, popularity, late, source, created_at FROM wp_bets WHERE page_id = ? AND race_date = ? ORDER BY race_date, race_no, id').bind(page.id, date)
     : env.DB.prepare('SELECT race_date, race_no, bet_type, combo, stake, pattern, attrs, status, payout_yen, return_yen, popularity, late, source, created_at FROM wp_bets WHERE page_id = ? ORDER BY race_date, race_no, id').bind(page.id);
   const bets = (await bq.all()).results.map((b) => ({ ...b, attrs: parse(b.attrs) }));
-  return { ok: true, version: BUNDLE_VERSION, generated_at: now(), meeting: meetingOf(page), ...extra, days, bets, notes: { ...NOTES[page.sport], bets: 'この開催で記録した買い目（/api/hook/bets・管理画面）。status：pending＝結果待ち、hit＝的中、miss＝不的中、void＝返還、skip＝見送り、unsupported＝照合できない式。return_yen は stake あたりの払戻' } };
+  return { ok: true, version: BUNDLE_VERSION, generated_at: now(), meeting: meetingOf(page), ...extra, days, bets, notes: { ...NOTES[page.sport], venue: 'venue.info＝場の基本情報（競輪：周長・見なし直線・カント・幅員・最高上がり・決まり手〈競輪ネット＠なび、集計期間の掲載なし〉・改修の記録。ボート：水質・干満差・レコード・公式の直近3か月のコース別入着率と決まり手）。venue.stats＝自前の DB の集計（競輪：3連単の平均配当・万車券率。ボート：進入コース別の1着率・決まり手・3連単の平均配当・万舟率）', bets: 'この開催で記録した買い目（/api/hook/bets・管理画面）。status：pending＝結果待ち、hit＝的中、miss＝不的中、void＝返還、skip＝見送り、unsupported＝照合できない式。return_yen は stake あたりの払戻' } };
 }
 
 // 束の読み方（リトル向けの短い説明。束に毎回入れる）
