@@ -1,4 +1,4 @@
-// ホワイトペーパー boat-comments.js 第4版（2026-12-10）  ※第4版：からつ・芦屋の全選手コメント（rc、10分ごと）  ※第3版（2026-12-09）  ※第3版：戸田の記者寸評（公式サイトの出走表のコメント XML）  ※第2版：前日予想 PDF のコメント（GitHub Actions の Python で読み、/api/collector/… で受け取る）
+// ホワイトペーパー boat-comments.js 第4版（2026-12-10）  ※第4版：からつ・芦屋の全選手コメント（rc、10分ごと）、住之江の関西5社コメント（sumi）  ※第3版（2026-12-09）  ※第3版：戸田の記者寸評（公式サイトの出走表のコメント XML）  ※第2版：前日予想 PDF のコメント（GitHub Actions の Python で読み、/api/collector/… で受け取る）
 // ボートの選手コメント。公式（boatrace.jp）に無いため、各場の公式サイトなどから場ごとに読む（2026-12-08 ボンバイエ「やれるだけやって」）。
 //   発言は手を加えずに保存する（要約はリトル）。対象は開催ページのある節だけ。AI は使わない。
 //   読み方（場ごと。2026-12-08 実測）：
@@ -28,7 +28,7 @@ const CMS = {
 // 場ごとの読み方（複数あれば全部試す）
 export const BOAT_COMMENT_SOURCES = {
   '05': ['cms'], '06': ['cms'], '08': ['cms'], '09': ['cms'], '10': ['cms', 'mikuni'], '13': ['cms'],
-  '18': ['cms'], '19': ['cms'], '20': ['cms'], '21': ['cms', 'rc'], '24': ['omura'], '02': ['toda'], '23': ['rc'],
+  '18': ['cms'], '19': ['cms'], '20': ['cms'], '21': ['cms', 'rc'], '24': ['omura'], '02': ['toda'], '23': ['rc'], '12': ['sumi'],
 };
 
 // 前日予想 PDF の様式を確かめた場（2026-12-08：とこなめで42人分を確認。若松は同じ様式の見本〈検索結果〉から。下関・多摩川・三国・尼崎は別の様式で未対応）
@@ -106,6 +106,20 @@ export function parseRacersComment(html) {
   }
   const d = dm ? dm[1] : null;
   return { day: d ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}` : null, items: out };
+}
+// 2026-12-10：住之江（12）の「関西スポーツ新聞5社 選手コメントサイト」の JSON（boatrace-sp.jp/suminoe_yosou_comment/get_data.php?race_no=&date=YYYYMMDD）。対象の節だけ
+export function parseSumi(text, date) {
+  let d = null;
+  try { d = JSON.parse(text); } catch (e) { return []; }
+  if (!d || !Array.isArray(d.program)) return [];
+  const m = /(\d{4})年(\d{2})月(\d{2})日/.exec(d.date || '');
+  if (m && `${m[1]}-${m[2]}-${m[3]}` !== date) return [];
+  const out = [];
+  for (const e of (d.program[0] || [])) {
+    const text = String(e.comment || '').trim();
+    if (e.racer_id && text) out.push({ reg_no: Number(e.racer_id), kind: 'comment', text, extra: { paper: d.paper || null, mark: e.mark || null } });
+  }
+  return out;
 }
 const RC_URL = { '23': 'https://www.boatrace-karatsu.jp', '21': 'https://www.boatrace-ashiya.com' };
 export function parseOmura(html) {
@@ -206,6 +220,9 @@ export async function boatCommentTick(env) {
           } else if (src === 'mikuni') {
             const r = await getHtml(`http://www.mikuniks-web.jp/races/${n}`, false);
             await save(env, date, p.jcd, src, parseMikuni(r.text), n, 'http_' + r.status);
+          } else if (src === 'sumi') {
+            const r = await getHtml(`https://boatrace-sp.jp/suminoe_yosou_comment/get_data.php?target=&race_no=${n}&date=${ymd8(date)}`, false);
+            await save(env, date, p.jcd, src, r.status === 200 ? parseSumi(r.text, date) : [], n, 'http_' + r.status);
           } else if (src === 'toda') {
             const r = await getHtml(`https://www.boatrace-toda.jp/xml/kaisai/${ymd8(date)}/race_table_comment_${String(n).padStart(2, '0')}.xml`, false);
             await save(env, date, p.jcd, src, r.status === 200 ? parseToda(r.text) : [], n, 'http_' + r.status);
