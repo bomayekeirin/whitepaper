@@ -1,4 +1,4 @@
-// ホワイトペーパー keirin-fetch.js 第7版（2026-12-09）  ※第7版：出走表の生データを 20000 字まで保存  ※第6版：払戻・着順の読み方を関数に分けた（過去結果 hist.js と共用。動きは同じ）  ※第5版：締切前のオッズ（60・30・10・3分前の4回。3連単・3連複・2車単・2車複・ワイド）  ※第4版：払戻に2車複（quinella）・ワイド（quinellaPlace）を追加（項目名は Brain の WT_RESULT_FIELDS と同じ）  ※第3版：選手コメント（前検日・レース後）の取得  ※第2版：開催コード探しの失敗を記録、今すぐ取得では1時間の待ちを飛ばす、対象の開催を状況に出す
+// ホワイトペーパー keirin-fetch.js 第8版（2026-12-09）  ※第8版：競走得点のありかを探す一時の調べ（scoreProbe）  ※第7版：出走表の生データを 20000 字まで保存  ※第6版：払戻・着順の読み方を関数に分けた（過去結果 hist.js と共用。動きは同じ）  ※第5版：締切前のオッズ（60・30・10・3分前の4回。3連単・3連複・2車単・2車複・ワイド）  ※第4版：払戻に2車複（quinella）・ワイド（quinellaPlace）を追加（項目名は Brain の WT_RESULT_FIELDS と同じ）  ※第3版：選手コメント（前検日・レース後）の取得  ※第2版：開催コード探しの失敗を記録、今すぐ取得では1時間の待ちを飛ばす、対象の開催を状況に出す
 // 競輪の取得（WinTicket）。対象は開催ページのある開催だけ。AI は使わない。取り方は BattleBank と同じ（Worker は東京配置）。
 //   ・開催の JSON（cups/{開催コード}）：日程（schedules）とレース一覧（races）→ keirin_races。1開催1時間に1回
 //   ・出走表（fields=race,entries,players）と並び予想（fields=linePrediction）：当日・翌日のレース。発走前に2時間ごと取り直す
@@ -431,4 +431,36 @@ export async function keirinStatus(env) {
     "SELECT venue_code, venue_name, start_date, end_date FROM wp_pages WHERE sport = 'keirin' AND status != 'closed' AND end_date >= ? AND start_date <= ?"
   ).bind(addDays(today, -1), addDays(today, 1)).all()).results;
   return { cups, races, errors, targets, comments };
+}
+
+// 第8版：競走得点のありかを探す一時の調べ（2026-12-09）。出走表の entries・players には得点が無かった（本番の高知で確認）。
+//   ① API に別の項目名を頼んでみる（records など。返った状態と項目名だけ記録）② 出走表ページの HTML で「競走得点」の近くを切り出す
+//   1時間に1回、ページのある開催の当日・翌日の1レースで。結果は wp_settings の wt_probe（管理画面「取得」に出す）
+const PROBE_FIELDS = ['records', 'playerRecords', 'stats', 'racerStats', 'recentRecords', 'entryRecords', 'scores'];
+export async function scoreProbe(env) {
+  const t = Math.floor(Date.now() / 1000);
+  const last = await env.DB.prepare("SELECT value FROM wp_settings WHERE name = 'wt_probe_at'").first();
+  if (last && Number(last.value) > t - 3600) return;
+  await env.DB.prepare("INSERT OR REPLACE INTO wp_settings (name, value) VALUES ('wt_probe_at', ?)").bind(String(t)).run();
+  const r = await env.DB.prepare("SELECT * FROM keirin_races WHERE card_at IS NOT NULL ORDER BY race_date DESC, race_no LIMIT 1").first();
+  if (!r) return;
+  const out = { at: t, race: `${r.race_date} ${r.venue_id} ${r.race_no}R`, api: {}, html: null };
+  const keysOf = (x) => (x && typeof x === 'object' ? Object.keys(Array.isArray(x) ? (x[0] || {}) : x).slice(0, 40) : typeof x);
+  for (const f of PROBE_FIELDS) {
+    try {
+      const res = await fetch(raceUrl(r, f), { signal: AbortSignal.timeout(10000), headers: { 'User-Agent': 'Mozilla/5.0' } });
+      const txt = await res.text();
+      let j = null; try { j = JSON.parse(txt); } catch (e) { /* JSON でない */ }
+      out.api[f] = { status: res.status, top: j ? Object.keys(j).slice(0, 20) : null, keys: j && j[f] !== undefined ? keysOf(j[f]) : null, sample: j && j[f] !== undefined ? JSON.stringify(Array.isArray(j[f]) ? j[f][0] : j[f]).slice(0, 600) : txt.slice(0, 120) };
+    } catch (e) { out.api[f] = { error: String(e && e.message || e).slice(0, 80) }; }
+  }
+  try {
+    const res = await fetch(`${WEB}/${r.venue_id}/racecard/${r.cup_code}/${r.day_no}/${r.race_no}`, { signal: AbortSignal.timeout(15000), headers: { 'User-Agent': 'Mozilla/5.0' } });
+    const html = await res.text();
+    const i = html.indexOf('競走得点');
+    const plain = (x) => x.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    out.html = { status: res.status, found: i >= 0, around: i >= 0 ? plain(html.slice(Math.max(0, i - 300), i + 2500)).slice(0, 900) : null,
+      json_keys: [...new Set([...html.matchAll(/"([a-zA-Z]*(?:[Ss]core|[Pp]oint|[Rr]ecord)[a-zA-Z]*)":/g)].map((m) => m[1]))].slice(0, 40) };
+  } catch (e) { out.html = { error: String(e && e.message || e).slice(0, 80) }; }
+  await env.DB.prepare("INSERT OR REPLACE INTO wp_settings (name, value) VALUES ('wt_probe', ?)").bind(JSON.stringify(out)).run();
 }
