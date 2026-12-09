@@ -1,4 +1,4 @@
-// ホワイトペーパー comment-post.js 第3版（2026-12-09）  ※第3版：見出しを「1R 前検日選手コメント」（競輪の初日）と「1R 選手コメント」（それ以外）に  ※第2版：競輪の初日の見出しを「1R 前検日コメント」に
+// ホワイトペーパー comment-post.js 第4版（2026-12-10）  ※第4版：コメントが取れたらすぐ記事に（90分前を待たない）、今日と明日の分  ※第3版（2026-12-09）  ※第3版：見出しを「1R 前検日選手コメント」（競輪の初日）と「1R 選手コメント」（それ以外）に  ※第2版：競輪の初日の見出しを「1R 前検日コメント」に
 // 選手コメントを開催ページにそのまま載せる（2026-12-08 ボンバイエ決定：要約しない。コメントはリトルを動かさない）。AI は使わない。
 //   レースごとに1本の記事（kind=comment、見出し「1R 選手コメント」）。発走（ボートは締切予定）の90分前に、その時点で取れているコメントで作る。
 //   競輪は全員そろえば90分前を待たずに作る。作った後に届いたコメントは、発走までその記事の下に1行ずつ加筆する（加筆のみ）。
@@ -55,7 +55,9 @@ async function gather(env, page, date) {
 export async function commentPostTick(env) {
   const off = await env.DB.prepare("SELECT value FROM wp_settings WHERE name = 'comment_post_off'").first();
   if (off && off.value === '1') return;
-  const t = now(), today = jstDate(t);
+  const t = now(), today0 = jstDate(t), tomorrow = jstDate(t + 86400);
+  // 第4版：今日と明日の分。コメントが取れたらすぐ記事にする（90分前を待たない）。2026-12-10 ボンバイエ「買い目はもう出せる状態。本番と同じ形で運用」
+  for (const today of [today0, tomorrow]) {
   const pages = (await env.DB.prepare("SELECT * FROM wp_pages WHERE status != 'closed' AND venue_code IS NOT NULL AND start_date <= ? AND end_date >= ?").bind(today, today).all()).results;
   for (const page of pages) {
     const races = await gather(env, page, today);
@@ -67,8 +69,7 @@ export async function commentPostTick(env) {
       if (t >= r.ts) continue;                       // 発走後は足さない
       const p = posted.get(r.race_no);
       if (!p) {
-        const allIn = page.sport === 'keirin' && r.want > 0 && r.items.length >= r.want;
-        if (!(t >= r.ts - LEAD || allIn) || !r.items.length) continue;
+        if (!r.items.length) continue;
         const title = r.label === '前検日' ? `${r.race_no}R 前検日選手コメント` : `${r.race_no}R 選手コメント`;      // 第3版：見出しは「前検日選手コメント」「選手コメント」（ボンバイエ指示）
         const body = r.items.map((x) => '＞' + x.text).join('\n\n');
         const a = await env.DB.prepare("INSERT INTO wp_articles (page_id, day_no, kind, title, body, created_at, source) VALUES (?, ?, 'comment', ?, ?, ?, 'comment') RETURNING id")
@@ -88,5 +89,6 @@ export async function commentPostTick(env) {
       stmts.push(env.DB.prepare('UPDATE wp_comment_posts SET posted = ? WHERE page_id = ? AND race_date = ? AND race_no = ?').bind(JSON.stringify(done.concat(fresh.map((x) => x.key))), page.id, today, r.race_no));
     }
     if (stmts.length) await env.DB.batch(stmts);
+  }
   }
 }
