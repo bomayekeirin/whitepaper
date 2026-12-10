@@ -211,7 +211,8 @@ export async function boatCommentTick(env) {
         // レースごとのページ（cms・mikuni）：前に見た時刻の古いレースから
         const seen = new Map((await env.DB.prepare('SELECT race_no, checked_at FROM boat_comment_state WHERE race_date = ? AND jcd = ? AND src = ?').bind(date, p.jcd, src).all()).results.map((x) => [x.race_no, x.checked_at]));
         const due = [];
-        for (let n = 1; n <= races; n++) if (!seen.has(n) || seen.get(n) < t - GAP) due.push(n);
+        const gap = src === 'toda' ? 600 : GAP;      // 2026-12-10：戸田の記者寸評は開催日の朝10時ごろに出るので10分ごと
+        for (let n = 1; n <= races; n++) if (!seen.has(n) || seen.get(n) < t - gap) due.push(n);
         due.sort((a, b) => (seen.get(a) || 0) - (seen.get(b) || 0));
         for (const n of due) {
           if (budget <= 0) return;
