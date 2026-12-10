@@ -666,7 +666,25 @@ async function adminPages(env) {
        (SELECT COUNT(*) FROM wp_codes c WHERE c.page_id = p.id AND c.valid_until > ?2) AS codes_active
      FROM wp_pages p WHERE p.end_date >= ?3 ORDER BY p.start_date, p.created_at`
   ).bind(today, now(), addDays(today, -3)).all()).results;
+  // 2026-12-10（ボンバイエ指示）：今日のレースの締切（unix）と、結果が出たレース数。一覧で「進行中 5/12R」「終了」を出し、並べ替えに使う
+  const prog = new Map();
+  for (const r of rows) {
+    if (dayOf(r, today) == null) continue;
+    let dls = [], done = 0;
+    if (r.sport === 'boat') {
+      const rs = (await env.DB.prepare(`SELECT b.race_no, b.deadline, b.status, l.status AS ls FROM boat_races b LEFT JOIN boat_live l ON l.jcd = b.jcd AND l.race_date = b.race_date AND l.race_no = b.race_no WHERE b.jcd = ? AND b.race_date = ?`).bind(r.venue_code, today).all()).results;
+      dls = rs.filter((x) => x.deadline).map((x) => Math.floor(Date.parse(`${today}T${String(x.deadline).padStart(5, '0')}:00+09:00`) / 1000));
+      done = rs.filter((x) => x.status === 'done' || x.status === 'cancelled' || ['done', 'partial', 'cancelled'].includes(x.ls)).length;
+      prog.set(r.id, { n: rs.length, dls, done });
+    } else {
+      const rs = (await env.DB.prepare(`SELECT k.race_no, k.close_at, x.status FROM keirin_races k LEFT JOIN keirin_results x ON x.race_date = k.race_date AND x.venue_id = k.venue_id AND x.race_no = k.race_no WHERE k.venue_id = ? AND k.race_date = ?`).bind(r.venue_code, today).all()).results;
+      dls = rs.filter((x) => x.close_at).map((x) => x.close_at);
+      done = rs.filter((x) => x.status === 'settled' || x.status === 'cancelled').length;
+      prog.set(r.id, { n: rs.length, dls, done });
+    }
+  }
   return json({ ok: true, today, now: now(), pages: rows.map((r) => ({
+    prog: prog.get(r.id) || null,
     id: r.id, sport: r.sport, venue_name: r.venue_name, venue_full: venueFull(r), meeting_name: r.meeting_name, grade: r.grade,
     start_date: r.start_date, end_date: r.end_date, days: r.days, day: dayOf(r, today), slot: r.slot, first_post: r.first_post,
     status: r.status, unlocks: r.unlocks, views_today: r.views_today, articles: r.articles, code_ready: r.codes_active > 0, origin: r.origin || 'manual',

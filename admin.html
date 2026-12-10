@@ -14,6 +14,9 @@
 body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;font-size:15px;color:#111;background:#f4f4f2}
 html,body{max-width:100%;overflow-x:clip}
 body{overflow-wrap:anywhere}
+/* 一覧の状態 */
+.st-run{color:#1a8a3c;font-weight:600}
+.st-end{color:#444;font-weight:600}
 header{background:#111;color:#fff;padding:7px 14px;font-size:14px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center}
 header .rl{margin-left:auto;background:none;border:0;padding:4px 0 4px 16px;cursor:pointer;line-height:0}
 header b{font-weight:600;letter-spacing:.04em}
@@ -130,16 +133,32 @@ function copyBlock(parent, label, text) {
   if (text) parent.appendChild(copyBtn(text));
 }
 
-// 1R 発走までの残り（0:00 形式）
-function countdown(p, nowSec, today) {
-  if (p.status === 'closed' || today > p.end_date) return '終了';
-  if (today < p.start_date) return '開催前';
-  if (!p.first_post) return '—';
+// 一覧の状態（2026-12-10 ボンバイエ指示）：1R 締切前＝「1R まで 0:29」、進行中＝緑「進行中 5/12R」（締切を過ぎたレース数）、全レースの結果が出たら濃い灰色「終了」
+function pstate(p, nowSec, today) {
+  if (p.status === 'closed' || today > p.end_date) return { k: 3, html: '<span class="st-end">終了</span>' };
+  if (today < p.start_date) return { k: 2, r: 0, html: '開催前' };
+  var g = p.prog;
+  if (g && g.n) {
+    var dls = g.dls.slice().sort(function (a, b) { return a - b; });
+    var past = dls.filter(function (t) { return t <= nowSec; }).length;
+    var last = dls.length ? dls[dls.length - 1] : 0;
+    if (g.done >= g.n || (last && nowSec > last + 3600)) return { k: 3, html: '<span class="st-end">終了</span>' };
+    if (past > 0) return { k: 0, r: past / g.n, html: '<span class="st-run">進行中 ' + past + '/' + g.n + 'R</span>' };
+    if (dls.length) { var d = dls[0] - nowSec; return { k: 1, t: dls[0], html: '1R まで ' + Math.floor(d / 3600) + ':' + ('0' + Math.floor((d % 3600) / 60)).slice(-2) }; }
+  }
+  if (!p.first_post) return { k: 2, html: '—' };
   var hm = p.first_post.split(':');
   var t = Date.parse(today + 'T' + ('0' + hm[0]).slice(-2) + ':' + hm[1] + ':00+09:00') / 1000;
-  var d = t - nowSec;
-  if (d <= 0) return '進行中';
-  return Math.floor(d / 3600) + ':' + ('0' + Math.floor((d % 3600) / 60)).slice(-2);
+  var d2 = t - nowSec;
+  if (d2 <= 0) return { k: 0, r: 0, html: '<span class="st-run">進行中</span>' };
+  return { k: 1, t: t, html: '1R まで ' + Math.floor(d2 / 3600) + ':' + ('0' + Math.floor((d2 % 3600) / 60)).slice(-2) };
+}
+// 並び：進行中（進みの早い順）→ これから（1R の早い順）→ 開催前 → 終了。時間帯の区切りも、進行中の多い区切りを上に、全部終わった区切りは下に
+function prank(a, b) {
+  if (a.k !== b.k) return a.k - b.k;
+  if (a.k === 0) return (b.r || 0) - (a.r || 0);
+  if (a.k === 1) return (a.t || 0) - (b.t || 0);
+  return 0;
 }
 
 function home() {
@@ -150,25 +169,32 @@ function home() {
     selectCard(main);
     if (!j.pages.length) { var em = document.createElement('div'); em.className = 'card'; em.textContent = '開催ページはまだありません。'; main.appendChild(em); return; }
     var offset = j.now - Math.floor(Date.now() / 1000);
-    ['morning', 'day', 'nighter', 'midnight'].forEach(function (slot) {
-      var list = j.pages.filter(function (p) { return p.slot === slot; });
-      if (!list.length) return;
-      list.sort(function (a, b) { return (a.first_post || '99:99').padStart(5, '0').localeCompare((b.first_post || '99:99').padStart(5, '0')) || a.start_date.localeCompare(b.start_date); });
-      var h = document.createElement('div'); h.className = 'band'; h.textContent = SLOT[slot]; main.appendChild(h);
-      list.forEach(function (p) {
-        var d = document.createElement('div'); d.className = 'item';
-        d.innerHTML = '<div class="t"><span class="sp ' + p.sport + '">' + (p.sport === 'boat' ? 'ボート' : '競輪') + '</span><span class="tag ' + p.status + '">' + STATUS[p.status] + '</span>' + (p.free ? '<span class="tag free">無料</span>' : '') + (p.origin === 'auto' ? '<span class="tag auto">自動</span>' : '') + E(p.venue_full) + ' ' + E(p.meeting_name) + (p.grade ? ' ' + E(p.grade) : '') + '</div>' +
-          '<div class="s"><span>' + (p.first_post ? '1R ' + E(p.first_post) : '1R —') + '</span><span>' + (p.day ? p.day + '日目' : '開催前') + '／' + p.start_date.slice(5).replace('-', '/') + '〜' + p.end_date.slice(5).replace('-', '/') + '</span>' +
-          '<span>1R まで <span class="cd" data-id="' + p.id + '"></span></span><span>note ' + (p.code_ready ? 'コード済' : '未') + '</span><span>解除 ' + p.unlocks + '</span><span>今日の閲覧 ' + p.views_today + '</span><span>記事 ' + p.articles + '</span></div>';
-        d.onclick = function () { pageView(p.id); };
-        main.appendChild(d);
+    var nowS = function () { return Math.floor(Date.now() / 1000) + offset; };
+    var todayOf = function (n) { return new Date((n + 9 * 3600) * 1000).toISOString().slice(0, 10); };
+    var box = document.createElement('div'); main.appendChild(box);
+    var draw = function () {
+      var n = nowS(), today = todayOf(n);
+      j.pages.forEach(function (p) { p._s = pstate(p, n, today); });
+      var groups = ['morning', 'day', 'nighter', 'midnight'].map(function (slot, i) {
+        var list = j.pages.filter(function (p) { return p.slot === slot; });
+        list.sort(function (a, b) { return prank(a._s, b._s) || (a.first_post || '99:99').padStart(5, '0').localeCompare((b.first_post || '99:99').padStart(5, '0')) || a.start_date.localeCompare(b.start_date); });
+        return { slot: slot, i: i, list: list, head: list.length ? list[0]._s : null };
+      }).filter(function (g) { return g.list.length; });
+      groups.sort(function (a, b) { return prank(a.head, b.head) || a.i - b.i; });
+      box.innerHTML = '';
+      groups.forEach(function (g) {
+        var h = document.createElement('div'); h.className = 'band'; h.textContent = SLOT[g.slot]; box.appendChild(h);
+        g.list.forEach(function (p) {
+          var d = document.createElement('div'); d.className = 'item' + (p._s.k === 3 ? ' ended' : '');
+          d.innerHTML = '<div class="t"><span class="sp ' + p.sport + '">' + (p.sport === 'boat' ? 'ボート' : '競輪') + '</span><span class="tag ' + p.status + '">' + STATUS[p.status] + '</span>' + (p.free ? '<span class="tag free">無料</span>' : '') + (p.origin === 'auto' ? '<span class="tag auto">自動</span>' : '') + E(p.venue_full) + ' ' + E(p.meeting_name) + (p.grade ? ' ' + E(p.grade) : '') + '</div>' +
+            '<div class="s"><span>' + (p.first_post ? '1R ' + E(p.first_post) : '1R —') + '</span><span>' + (p.day ? p.day + '日目' : '開催前') + '／' + p.start_date.slice(5).replace('-', '/') + '〜' + p.end_date.slice(5).replace('-', '/') + '</span>' +
+            '<span>' + p._s.html + '</span><span>note ' + (p.code_ready ? 'コード済' : '未') + '</span><span>解除 ' + p.unlocks + '</span><span>今日の閲覧 ' + p.views_today + '</span><span>記事 ' + p.articles + '</span></div>';
+          d.onclick = function () { pageView(p.id); };
+          box.appendChild(d);
+        });
       });
-    });
-    var tick = function () {
-      var n = Math.floor(Date.now() / 1000) + offset, today = new Date((n + 9 * 3600) * 1000).toISOString().slice(0, 10);
-      j.pages.forEach(function (p) { var el = document.querySelector('.cd[data-id="' + p.id + '"]'); if (el) el.textContent = countdown(p, n, today); });
     };
-    tick(); timer = setInterval(tick, 20000);
+    draw(); timer = setInterval(draw, 20000);
   });
 }
 
