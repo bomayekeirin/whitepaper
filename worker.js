@@ -58,6 +58,39 @@ const HOME = '<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><meta n
   + '.logo i{display:inline-block;width:.47em;height:.88em;margin-left:.16em;background:#000;vertical-align:baseline}</style></head>'
   + '<body><div class="logo">White Paper<i></i></div></body></html>';
 
+// 2026-12-10（ボンバイエ指示）：ホームのロゴの文字を押すと、今日公開中の開催の場の名前（「唐津」など）だけが、不規則な間でぽこっと出てきて、ゆっくりばらばらに漂う。もう一度押すと消えて、また出直す
+async function homePage(env) {
+  let names = [];
+  try {
+    const today = jstDate();
+    const rows = (await env.DB.prepare("SELECT venue_name, slot, first_post FROM wp_pages WHERE status = 'open' AND start_date <= ?1 AND end_date >= ?1").bind(today).all()).results;
+    const seen = new Set();
+    for (const r of rows) { const n = String(r.venue_name || '').trim(); if (n && !seen.has(n)) { seen.add(n); names.push(n); } }
+  } catch (e) { names = []; }
+  if (!names.length) return html(HOME);
+  const txt = encodeURIComponent([...new Set(names.join(''))].join(''));
+  const js = `(function(){var N=${JSON.stringify(names).replace(/</g, '\\u003c')},L=document.querySelector('.logo'),F=[],raf=0,gen=0;`
+    + `function R(a,b){return a+Math.random()*(b-a)}`
+    + `function clear(){F.forEach(function(f){f.el.style.transition='opacity 1.2s';f.el.style.opacity='0';var e=f.el;setTimeout(function(){e.remove()},1300)});F=[]}`
+    + `function pop(name,g){if(g!==gen)return;var r=L.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,a=R(0,Math.PI*2),d=R(60,Math.min(innerWidth,innerHeight)*.42);`
+    + `var el=document.createElement('span');el.className='fl';el.textContent=name;document.body.appendChild(el);var w=el.offsetWidth,h=el.offsetHeight;`
+    + `var f={el:el,x:cx-w/2,y:cy-h/2,tx:cx+Math.cos(a)*d-w/2,ty:cy+(Math.sin(a)<0?-1:1)*Math.max(34,Math.abs(Math.sin(a)*d))-h/2,vx:R(-1,1)*R(3,7),vy:R(-1,1)*R(3,7),ph:R(0,6.3),t0:performance.now(),w:w,h:h};`
+    + `el.style.transform='translate('+f.x+'px,'+f.y+'px) scale(.4)';F.push(f);if(!raf)raf=requestAnimationFrame(step)}`
+    + `function step(t){raf=0;F.forEach(function(f){var k=Math.min(1,(t-f.t0)/700),e=1-Math.pow(1-k,3);`
+    + `if(k<1){f.cx=f.x+(f.tx-f.x)*e;f.cy=f.y+(f.ty-f.y)*e;f.el.style.opacity=String(Math.min(1,k*2.2))}else{if(!f.l){f.l=t;f.cx=f.tx;f.cy=f.ty;f.el.style.opacity='1'}var dt=Math.min(.05,(t-f.l)/1000);f.l=t;`
+    + `f.vx+=R(-1,1)*.6*dt*10;f.vy+=R(-1,1)*.6*dt*10;var sp=Math.hypot(f.vx,f.vy);if(sp>9){f.vx*=9/sp;f.vy*=9/sp}if(sp<2.5){f.vx*=1.1;f.vy*=1.1}`
+    + `var lr=L.getBoundingClientRect();if(f.cx+f.w>lr.left-16&&f.cx<lr.right+16&&f.cy+f.h>lr.top-14&&f.cy<lr.bottom+14){f.vy+=((f.cy+f.h/2)<(lr.top+lr.height/2)?-1:1)*dt*14}F.forEach(function(o){if(o===f||!o.l)return;var dx=(f.cx+f.w/2)-(o.cx+o.w/2),dy=(f.cy+f.h/2)-(o.cy+o.h/2),lim=(f.w+o.w)/2+14;if(Math.abs(dx)<lim&&Math.abs(dy)<f.h+10){var q=dx||R(-1,1);f.vx+=(q>0?1:-1)*dt*12;f.vy+=(dy>=0?1:-1)*dt*4}});f.cx+=f.vx*dt;f.cy+=f.vy*dt+Math.sin(t/1700+f.ph)*.04;var m=8;if(f.cx<m){f.cx=m;f.vx=Math.abs(f.vx)}if(f.cx>innerWidth-f.w-m){f.cx=innerWidth-f.w-m;f.vx=-Math.abs(f.vx)}if(f.cy<m){f.cy=m;f.vy=Math.abs(f.vy)}if(f.cy>innerHeight-f.h-m){f.cy=innerHeight-f.h-m;f.vy=-Math.abs(f.vy)}}`
+    + `var sc=k<1?.4+.6*e+Math.sin(k*Math.PI)*.12:1;f.el.style.transform='translate('+f.cx+'px,'+f.cy+'px) scale('+sc+')'});if(F.length)raf=requestAnimationFrame(step)}`
+    + `L.addEventListener('click',function(){gen++;var g=gen;if(F.length)clear();var order=N.slice().sort(function(){return Math.random()-.5}),at=F.length?900:R(80,300);`
+    + `order.forEach(function(n){setTimeout(function(){pop(n,g)},at);at+=Math.random()<.3?R(90,220):R(450,1600)})})})();`;
+  const page = HOME.replace('</style></head>',
+    '.logo{cursor:pointer;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}'
+    + '.fl{position:fixed;left:0;top:0;font-family:"Noto Sans Mono","Noto Sans JP",sans-serif;font-weight:300;font-size:16px;color:#000;white-space:nowrap;line-height:1;opacity:0;pointer-events:none;will-change:transform}</style>'
+    + `<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@300&display=swap&text=${txt}" rel="stylesheet"></head>`)
+    .replace('</body>', `<script>${js}</script></body>`);
+  return html(page);
+}
+
 function readCookie(request, name) {
   const c = request.headers.get('Cookie') || '';
   for (const part of c.split(';')) {
@@ -346,7 +379,7 @@ async function route(request, env, url, ctx) {
   // 検索エンジンには載せない。X のカード（og:image）の取得だけ許可する（第13版）
   if (path === '/robots.txt') return new Response('User-agent: Twitterbot\nAllow: /p/\nAllow: /og/\nDisallow: /\n\nUser-agent: *\nDisallow: /\n', { headers: { 'Content-Type': 'text/plain' } });
   // ホームを含め、それ以外は何もない白いページ
-  if (path === '/') return html(HOME);
+  if (path === '/') return homePage(env);
   return blank(404);
 }
 
