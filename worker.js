@@ -58,21 +58,21 @@ const HOME = '<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><meta n
   + '.logo i{display:inline-block;width:.47em;height:.88em;margin-left:.16em;background:#000;vertical-align:baseline}</style></head>'
   + '<body><div class="logo">White Paper<i></i></div></body></html>';
 
-// 2026-12-10（ボンバイエ指示）：ホームのロゴの文字を押すと、今日公開中の開催の場の名前（「唐津」など）だけが、不規則な間でぽこっと出てきて、ゆっくりばらばらに漂う。もう一度押すと消えて、また出直す
+// 2026-12-10（ボンバイエ指示）：漂う場の名前を押すと、その開催のページへ。ホームのロゴの文字を押すと、今日公開中の開催の場の名前（「唐津」など）だけが、不規則な間でぽこっと出てきて、ゆっくりばらばらに漂う。もう一度押すと消えて、また出直す
 async function homePage(env) {
   let names = [];
   try {
     const today = jstDate();
-    const rows = (await env.DB.prepare("SELECT venue_name, slot, first_post FROM wp_pages WHERE status = 'open' AND start_date <= ?1 AND end_date >= ?1").bind(today).all()).results;
+    const rows = (await env.DB.prepare("SELECT id, venue_name, slot, first_post FROM wp_pages WHERE status = 'open' AND start_date <= ?1 AND end_date >= ?1").bind(today).all()).results;
     const seen = new Set();
-    for (const r of rows) { const n = String(r.venue_name || '').trim(); if (n && !seen.has(n)) { seen.add(n); names.push(n); } }
+    for (const r of rows) { const n = String(r.venue_name || '').trim(); if (n && !seen.has(n)) { seen.add(n); names.push({ n, u: '/p/' + r.id }); } }
   } catch (e) { names = []; }
-  const txt = encodeURIComponent([...new Set(names.join(''))].join(''));
+  const txt = encodeURIComponent([...new Set(names.map((x) => x.n).join(''))].join(''));
   const js = `(function(){var N=${JSON.stringify(names).replace(/</g, '\\u003c')},L=document.querySelector('.logo'),F=[],raf=0,gen=0;`
     + `function R(a,b){return a+Math.random()*(b-a)}`
     + `function clear(){F.forEach(function(f){f.el.style.transition='opacity 1.2s';f.el.style.opacity='0';var e=f.el;setTimeout(function(){e.remove()},1300)});F=[]}`
     + `function pop(name,g){if(g!==gen)return;var r=L.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,a=R(0,Math.PI*2),d=R(60,Math.min(innerWidth,innerHeight)*.42);`
-    + `var el=document.createElement('span');el.className='fl';el.textContent=name;document.body.appendChild(el);var w=el.offsetWidth,h=el.offsetHeight;`
+    + `var el=document.createElement('a');el.className='fl';el.href=name.u;el.textContent=name.n;document.body.appendChild(el);var w=el.offsetWidth,h=el.offsetHeight;`
     + `var f={el:el,x:cx-w/2,y:cy-h/2,tx:cx+Math.cos(a)*d-w/2,ty:cy+(Math.sin(a)<0?-1:1)*Math.max(34,Math.abs(Math.sin(a)*d))-h/2,vx:R(-1,1)*R(3,7),vy:R(-1,1)*R(3,7),ph:R(0,6.3),t0:performance.now(),w:w,h:h};`
     + `el.style.transform='translate('+f.x+'px,'+f.y+'px) scale(.4)';F.push(f);if(!raf)raf=requestAnimationFrame(step)}`
     + `function step(t){raf=0;F.forEach(function(f){var k=Math.min(1,(t-f.t0)/700),e=1-Math.pow(1-k,3);`
@@ -87,7 +87,7 @@ async function homePage(env) {
     '.logo{cursor:pointer;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;position:relative}'
     + '.inv{position:absolute;left:-.4em;top:-.1em;padding:.1em .4em;background:#000;color:#fff;white-space:nowrap;line-height:1;pointer-events:none}'
     + '.tx i{animation:bl 1.06s steps(1) infinite}.logo.on .tx i{visibility:hidden;animation:none}@keyframes bl{50%{opacity:0}}'
-    + '.fl{position:fixed;left:0;top:0;font-family:"Noto Sans Mono","Noto Sans JP",sans-serif;font-weight:300;font-size:16px;color:#000;white-space:nowrap;line-height:1;opacity:0;pointer-events:none;will-change:transform}</style>'
+    + '.fl{position:fixed;left:0;top:0;font-family:"Noto Sans Mono","Noto Sans JP",sans-serif;font-weight:300;font-size:16px;color:#000;white-space:nowrap;line-height:1;opacity:0;text-decoration:none;-webkit-tap-highlight-color:transparent;padding:6px;margin:-6px;will-change:transform}</style>'
     + `<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@300&display=swap&text=${txt}" rel="stylesheet"></head>`)
     .replace('<div class="logo">White Paper<i></i></div>', '<div class="logo"><span class="tx">White Paper<i></i></span></div>').replace('</body>', `<script>${js}</script></body>`);
   return html(page);
