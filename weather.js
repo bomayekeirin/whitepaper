@@ -1,4 +1,4 @@
-// ホワイトペーパー weather.js 第3版（2026-12-09）  ※第3版：最初のレースの4時間前に1回、1R・中ほど・最終レースの時刻の予報（wp_weather_ahead、リトルの束の weather.ahead）  ※第2版（2026-12-08）
+// ホワイトペーパー weather.js 第3版（2026-12-09）  ※第3版：最初のレースの4時間前（ナイター・ミッドナイトは6時間前）に1回、1R・中ほど・最終レースの時刻の予報（wp_weather_ahead、リトルの束の weather.ahead）  ※第2版（2026-12-08）
 // 天気ブロック（構造取得・AI不要）。Open-Meteo の予報を、各レースの発走（ボートは締切予定）の30分前に1行ずつ加筆する。
 //   書式（2026-12-08 ボンバイエ決定：1レース1行で下に加筆）：
 //     1R 15:15 曇 降水20% 風2.5m 北西（14:45加筆済み）
@@ -258,7 +258,9 @@ export async function weatherAheadTick(env) {
     const have = new Map((await env.DB.prepare('SELECT race_no, at, first_at FROM wp_weather_ahead WHERE sport = ? AND venue_code = ? AND race_date = ?').bind(page.sport, page.venue_code, today).all()).results.map((r) => [r.race_no, r]));
     // 最初のレースの4時間前になったら、1回だけ
     const first = Math.min(...races.map((r) => r.ts));
-    if (t < first - 4 * 3600) continue;
+    // 2026-12-10：ナイター・ミッドナイトは6時間前（ボンバイエ指示）。ほかは4時間前
+    const lead = page.slot === 'nighter' || page.slot === 'midnight' ? 6 : 4;
+    if (t < first - lead * 3600) continue;
     // ボンバイエ指示：1R・中ほど・最終レースの3つ（12Rなら1・6・12R、7Rなら1・4・7R、9Rなら1・5・9R）。1回だけ取り、取り直さない
     if (have.size) continue;
     const nos = races.map((r) => r.race_no).sort((a, b) => a - b);
