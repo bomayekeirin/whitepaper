@@ -1,4 +1,4 @@
-// ホワイトペーパー page.js 第33版（2026-12-10）  ※第33版：朱色の文字を一段太く（本文300→400、数字400→500）  ※第32版：朱色（［朱］、競走得点の上位5人、的中の払戻）、○×を少し右下へ  ※第31版：左の列は帯の中身と同じ高さから、前の日の天気・ニュース・コメントの見出しに日、終了分の見出しの文字は灰色、ヘッダーを上へ  ※第30版：帯の見出しを小さく（引き 約16px・寄り 23px）  ※第29版：的中の印を #D62B26 の図形に（○／二重丸 4,000円以上／三重丸 10,000円以上、払戻の合計で）  ※第28版：左の情報の列＋右の日ごとの帯（新しい日が上、黒い区切り線と見出し、見出しは倍率で大きさを変える）  ※第27版：返還艇・欠車と返還額を結果の行に、全部返還は×を付けない  ※第26版：競輪のコメントの右の列には大見出しを出さない、コメントのレース番号を18px  ※第25版：選手コメントはボート1列・競輪2列  ※第24版：「終了　結果 1-5-3 ×」、○×を18pxに  ※第23版：同じレースの考察は新しい1本だけ出す  ※第22版：的中の印は2行目の着順の右（的中なら払戻額も）、決まり手と買い目の下の払戻は出さない  ※第21版：考察と買い目のレースの見出しを2段に（「○R　S級 初日特選」太字・○R は20px／「投票締切 H:MM　終了　1-4-3 逃げ」）  ※第20版：締切後の取り消し線・「終了」・結果と払戻・的中の印（朱色の○／×）、1日の全レース後に「○月○日 初日 結果」の列、考察と買い目は1日分を1列に  ※第19版：情報の列の並び（水面・バンク情報→天気→出場選手→ニュース等）、選手コメントは単独の列、買い目の式の右に（○点）  ※第18版：考察と買い目・買い目の「○R」を 18px に（共通）  ※第17版：「（H:MM加筆済み）」は天気の行だけに付ける  ※第16版：考察の本文は太字にせず、本文に書かれた買い目の行は出さない  ※第15版：考察の見出しの全角数字・「レース」も読む  ※旧：第14版（2026-12-09）  ※第14版：考察と買い目をレースごとに組にし、その日の情報（コメント・天気・ニュース）の右の列から大見出し「考察と買い目」で並べる  ※第13版：買い目はレースごとに段を分け「○R 投票締切 H:MM」（○R と時刻は中太）、式ごとに1行で圧縮表記  ※第12版：記録した買い目（wp_bets）を日ごとの「買い目」として出す（解除前は黒塗り。中身は HTML に入れない）  ※第11版：前の版で作ったコメント記事の見出し（「選手コメント（前検日）」など）も新しい呼び方で出す  ※第10版：出場選手を3列に（得点の高い順に左上から下へ、次の列へ）  ※第9版：コンテンツの大見出し（バンク情報・出場選手・選手コメントなど）はいつも出し、大見出しだけ下線。選手コメントは大見出し「前検日選手コメント」等の下にレースごとの「1R」。競走得点の小数点以下をさらに小さく  ※第8版：バンク情報の下に「出場選手」（級ごとの中見出し、名前の右に競走得点を小さく、2列で縦に並べる）  ※第7版：冒頭に場の基本情報（バンク情報／水面情報。開くたびにその時点の値で作り、保存しない。ボンバイエ指示の統一事項）  ※第6版：①車番と選手名を少し太く（500。選手コメントの行は自動、ほかの記事は［太］…［／太］）②文字量が多いときは、開いた直後の引きを強くし、紙の周りの白い余白も見えるようにする（ボンバイエ指示）  ※第5版：ズームの吸着（読める倍率の近くで指を離すと、近い段が画面の中央に収まるよう横位置を合わせる）  ※第4版：書体を Noto Sans Mono（英数字）＋Noto Sans JP（日本語）に（「Noto Sans Mono JP」は配布されておらず読み込めていなかった）。og:image  ※第3版：加筆の行（行ごとに加筆時刻）  ※第2版：アイコンの指定
+// ホワイトペーパー page.js 第34版（2026-12-10）  ※第34版：帯の見出しを「12/10 G3 …」に、左の列の上に開催の枠  ※第33版：朱色の文字を一段太く（本文300→400、数字400→500）  ※第32版：朱色（［朱］、競走得点の上位5人、的中の払戻）、○×を少し右下へ  ※第31版：左の列は帯の中身と同じ高さから、前の日の天気・ニュース・コメントの見出しに日、終了分の見出しの文字は灰色、ヘッダーを上へ  ※第30版：帯の見出しを小さく（引き 約16px・寄り 23px）  ※第29版：的中の印を #D62B26 の図形に（○／二重丸 4,000円以上／三重丸 10,000円以上、払戻の合計で）  ※第28版：左の情報の列＋右の日ごとの帯（新しい日が上、黒い区切り線と見出し、見出しは倍率で大きさを変える）  ※第27版：返還艇・欠車と返還額を結果の行に、全部返還は×を付けない  ※第26版：競輪のコメントの右の列には大見出しを出さない、コメントのレース番号を18px  ※第25版：選手コメントはボート1列・競輪2列  ※第24版：「終了　結果 1-5-3 ×」、○×を18pxに  ※第23版：同じレースの考察は新しい1本だけ出す  ※第22版：的中の印は2行目の着順の右（的中なら払戻額も）、決まり手と買い目の下の払戻は出さない  ※第21版：考察と買い目のレースの見出しを2段に（「○R　S級 初日特選」太字・○R は20px／「投票締切 H:MM　終了　1-4-3 逃げ」）  ※第20版：締切後の取り消し線・「終了」・結果と払戻・的中の印（朱色の○／×）、1日の全レース後に「○月○日 初日 結果」の列、考察と買い目は1日分を1列に  ※第19版：情報の列の並び（水面・バンク情報→天気→出場選手→ニュース等）、選手コメントは単独の列、買い目の式の右に（○点）  ※第18版：考察と買い目・買い目の「○R」を 18px に（共通）  ※第17版：「（H:MM加筆済み）」は天気の行だけに付ける  ※第16版：考察の本文は太字にせず、本文に書かれた買い目の行は出さない  ※第15版：考察の見出しの全角数字・「レース」も読む  ※旧：第14版（2026-12-09）  ※第14版：考察と買い目をレースごとに組にし、その日の情報（コメント・天気・ニュース）の右の列から大見出し「考察と買い目」で並べる  ※第13版：買い目はレースごとに段を分け「○R 投票締切 H:MM」（○R と時刻は中太）、式ごとに1行で圧縮表記  ※第12版：記録した買い目（wp_bets）を日ごとの「買い目」として出す（解除前は黒塗り。中身は HTML に入れない）  ※第11版：前の版で作ったコメント記事の見出し（「選手コメント（前検日）」など）も新しい呼び方で出す  ※第10版：出場選手を3列に（得点の高い順に左上から下へ、次の列へ）  ※第9版：コンテンツの大見出し（バンク情報・出場選手・選手コメントなど）はいつも出し、大見出しだけ下線。選手コメントは大見出し「前検日選手コメント」等の下にレースごとの「1R」。競走得点の小数点以下をさらに小さく  ※第8版：バンク情報の下に「出場選手」（級ごとの中見出し、名前の右に競走得点を小さく、2列で縦に並べる）  ※第7版：冒頭に場の基本情報（バンク情報／水面情報。開くたびにその時点の値で作り、保存しない。ボンバイエ指示の統一事項）  ※第6版：①車番と選手名を少し太く（500。選手コメントの行は自動、ほかの記事は［太］…［／太］）②文字量が多いときは、開いた直後の引きを強くし、紙の周りの白い余白も見えるようにする（ボンバイエ指示）  ※第5版：ズームの吸着（読める倍率の近くで指を離すと、近い段が画面の中央に収まるよう横位置を合わせる）  ※第4版：書体を Noto Sans Mono（英数字）＋Noto Sans JP（日本語）に（「Noto Sans Mono JP」は配布されておらず読み込めていなかった）。og:image  ※第3版：加筆の行（行ごとに加筆時刻）  ※第2版：アイコンの指定
 // 開催ページ（表のページ）の HTML を作る。白背景・文字だけ・等幅。
 //   ・黒塗りの中身は、解除されていない人には HTML に入れない（長さだけ合わせた伏せ字を置く）
 //   ・ページの変更は加筆だけ。記事ごとに、公開後に足したものは「H:MM（加筆済み）」を付ける
@@ -226,11 +226,14 @@ export function renderPage(p) {
   const md = (iso) => `${Number(iso.slice(5, 7))}月${Number(iso.slice(8, 10))}日`;
   const dayName = (d) => (d <= 0 ? '前日' : d === 1 ? '初日' : d === page.days ? '最終日' : `${d}日目`);
   const vlab = p.venueLabel || '';
+  // 第34版（2026-12-10 ボンバイエ指示）：見出しの日付は「12/10」、グレードを付ける（「今日 12/10 G3 佐世保競輪（初日）」）。ボートの「一般」は付けない
+  const sl = (iso) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
+  const gr = page.grade && !/^一般$/.test(page.grade) ? page.grade + ' ' : '';
   const bandLabel = (d) => {
     const iso = dateOfDay(d);
-    if (iso === today) return `今日 ${md(iso)} ${vlab}（${dayName(d)}）`;
-    if (iso < today) return `${md(iso)} ${vlab} ${dayName(d)}（終了分）`;
-    return `${md(iso)} ${vlab}（${dayName(d)}）`;
+    if (iso === today) return `今日 ${sl(iso)} ${gr}${vlab}（${dayName(d)}）`;
+    if (iso < today) return `${sl(iso)} ${gr}${vlab} ${dayName(d)}（終了分）`;
+    return `${sl(iso)} ${gr}${vlab}（${dayName(d)}）`;
   };
   const postLabel = (d) => {
     const iso = dateOfDay(d);
@@ -354,7 +357,22 @@ export function renderPage(p) {
     }
     return `<article id="a${a.id}">${a.title ? H2(a.title, added) : added ? `<p>${added}</p>` : ''}${a.body ? renderBody(a.body, sec, unlocked, a.kind) : ''}${ls ? `<p>${ls}</p>` : ''}</article>`;
   };
-  const leftHtml = leftCol.map((a, i) => (a.kind === 'sub' ? `<div class="sub${a.line ? ' ln' : ''}">${numWrap(esc(a.title))}</div>` : art(a, leftCol[i - 1]))).join('');
+  // 第34版：左の列のいちばん上に黒い太線の枠。「12/10 F2 高知競輪（2日目）」／開催名／「ナイター 3R 締切 21:30」（次に締切のくるレース）／「全7R」
+  const SLOT = { morning: 'モーニング', day: 'デイ', nighter: 'ナイター', midnight: 'ミッドナイト' };
+  const tDay = (() => { for (let d = 1; d <= page.days; d++) if (dateOfDay(d) === today) return d; return today < page.start_date ? 1 : page.days; })();
+  const dls = Object.entries(bt.dlTs || {}).filter(([k]) => Number(k.split('|')[0]) === tDay).map(([k, v]) => [Number(k.split('|')[1]), v]).sort((a, b) => a[0] - b[0]);
+  const nowS = Math.floor(Date.now() / 1000);
+  const nx = dls.find(([, v]) => v > nowS);
+  const nRaces = (bt.dayRaces || {})[tDay] || dls.length;
+  const hmS = (ts) => { const d = new Date((ts + 9 * 3600) * 1000); return `${d.getUTCHours()}:${String(d.getUTCMinutes()).padStart(2, '0')}`; };
+  const boxLines = [
+    `${sl(dateOfDay(tDay))} ${gr}${vlab}（${dayName(tDay)}）`,
+    page.meeting_name || '',
+    [SLOT[page.slot] || '', nx ? `${nx[0]}R 締切 ${hmS(nx[1])}` : dls.length ? '全レース終了' : ''].filter(Boolean).join(' '),
+    nRaces ? `全${nRaces}R` : '',
+  ].filter(Boolean);
+  const boxHtml = `<div class="mbox">${boxLines.map((l) => `<div>${numWrap(esc(l))}</div>`).join('')}</div>`;
+  const leftHtml = boxHtml + leftCol.map((a, i) => (a.kind === 'sub' ? `<div class="sub${a.line ? ' ln' : ''}">${numWrap(esc(a.title))}</div>` : art(a, leftCol[i - 1]))).join('');
   const bandHtml = bands.map((b) => `<section class="band" id="d${b.day}"><div class="sep"><span class="lab${b.past ? ' past' : ''}">${numWrap(esc(b.label))}</span></div><div class="bcols">${b.cols.map((c) => `<div class="col">${c.map((a, i) => art(a, c[i - 1])).join('')}</div>`).join('')}</div></section>`).join('');
   const body = `<div class="wrap"><div class="col left">${leftHtml}</div><div class="bands">${bandHtml}</div></div>`;
   const lock = unlocked ? '' : `<form class="key" id="key" autocomplete="off"><label>コード <input id="kc" inputmode="numeric" pattern="[0-9]*" maxlength="4" size="4"></label> <button>入力</button> <span id="km"></span></form>`;
@@ -387,7 +405,9 @@ body{min-width:${viewW}px}
 .lab{position:absolute;left:0;bottom:0;background:#111;color:#fff;font-weight:600;font-size:var(--lab,23px);line-height:1.25;padding:.12em .55em .08em;white-space:nowrap;letter-spacing:.04em}
 .lab .n{font-weight:600}
 .lab.past{color:#b8b8b8}
-.left{padding-top:calc(var(--labres,44px) + 30px)}
+.left{padding-top:calc(var(--labres,44px) - 30px)}
+.mbox{border:3px solid #111;padding:12px 16px;margin:0 0 44px;font-size:16px;font-weight:500;line-height:1.8}
+.mbox .n{font-weight:500}
 .sub{font-size:13px;font-weight:400;margin:0 0 20px;letter-spacing:.04em}
 .sub.ln{border-top:1px solid #111;padding-top:10px;margin-top:8px}
 .col{width:${COL_W}px;flex:none}
