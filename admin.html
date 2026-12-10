@@ -142,6 +142,7 @@ function countdown(p, nowSec, today) {
 }
 
 function home() {
+  lastPv = null;
   clearInterval(timer);
   api('pages').then(function (j) {
     var main = $('#main'); main.innerHTML = '';
@@ -247,10 +248,13 @@ function newPage() {
   };
 }
 
+var lastPv = null;
 function pageView(id) {
   clearInterval(timer);
+  var fresh = lastPv !== id; lastPv = id;      // 2026-12-10：一覧から開いたときは最上部から（同じ開催の中の操作のあとは位置を保つ）
   api('pages/' + id).then(function (j) {
     var p = j.page, main = $('#main'); main.innerHTML = '';
+    if (fresh) window.scrollTo(0, 0);
     var c1 = document.createElement('div'); c1.className = 'card';
     c1.innerHTML = '<h2><span class="tag ' + p.status + '">' + STATUS[p.status] + '</span>' + E(p.venue_full) + ' ' + E(p.meeting_name) + (p.grade ? ' ' + E(p.grade) : '') + '</h2>' +
       '<div class="muted">' + p.start_date + '〜' + p.end_date + '（' + p.days + '日間）／' + (p.day ? p.day + '日目' : '開催前') + '／' + SLOT[p.slot] + (p.first_post ? '／1R ' + E(p.first_post) : '') + '／判別コード ' + E(p.ops_hyphen) + '</div>' +
