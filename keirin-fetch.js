@@ -97,6 +97,17 @@ async function refreshCups(env, budget) {
     const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.floor(v) : null);
     const stmts = [env.DB.prepare('UPDATE keirin_cups SET name = ?, start_date = ?, end_date = ?, fetched_at = ? WHERE cup_code = ?')
       .bind((j.cup && j.cup.name) || cup.name, sch.length ? d8(sch[0].date) : cup.start_date, sch.length ? d8(sch[sch.length - 1].date) : cup.end_date, now(), cup.cup_code)];
+    // 第12版（2026-12-10）：開催名が空のページに、開催 JSON の cup.name から場名＋競輪とグレードを除いた名前を入れる（佐世保 G3 で開催名が出ていなかった）
+    const cname = String((j.cup && j.cup.name) || '').replace(/[\s\u3000]+/g, ' ').trim();
+    if (cname && sch.length) {
+      const pgs = (await env.DB.prepare("SELECT id, venue_name, grade FROM wp_pages WHERE sport = 'keirin' AND venue_code = ? AND start_date = ? AND IFNULL(meeting_name, '') = ''").bind(cup.venue_id, d8(sch[0].date)).all()).results;
+      for (const pg of pgs) {
+        let n = cname;
+        if (pg.venue_name && n.startsWith(pg.venue_name + '競輪')) n = n.slice((pg.venue_name + '競輪').length).trim();
+        if (pg.grade) n = n.replace(new RegExp('[\\s(（]*' + pg.grade + '[)）]?$', 'i'), '').trim();
+        if (n) stmts.push(env.DB.prepare('UPDATE wp_pages SET meeting_name = ? WHERE id = ?').bind(n, pg.id));
+      }
+    }
     for (const race of j.races || []) {
       const s = byId.get(race.scheduleId);
       if (!s || !Number.isInteger(race.number)) continue;
