@@ -389,6 +389,21 @@ function statsView() {
     '<div class="row2"><div><label>から</label><input id="gf" type="date"></div><div><label>まで</label><input id="gt" type="date"></div></div>' +
     '<button class="b" id="gg">集計</button> <button class="s" id="gx">今すぐ照合</button><div id="gr"></div>';
   main.appendChild(c);
+  // 2026-12-10：成績の一覧（いちばん上）。今日 → 右へ送ると 今の開催・前日・前々日・全日程
+  var cs = document.createElement('div'); cs.className = 'card'; cs.innerHTML = '<h2>成績の一覧</h2><div class="muted" id="sumx">読み込み中</div>';
+  main.insertBefore(cs, c);
+  api('stats/summary').then(function (r) {
+    if (!r.ok) { $('#sumx').textContent = 'エラー'; return; }
+    var yen = function (n) { return (n || 0).toLocaleString() + '円'; };
+    var pct = function (v) { return v == null ? '—' : v + '%'; };
+    var h = '<div class="hs">' + r.panels.map(function (p) {
+      var tr = function (x, b) { return '<tr' + (b ? ' style="font-weight:600"' : '') + '><td>' + E(x.title || '合計') + '</td><td>' + x.races + '</td><td>' + x.hit_races + '</td><td>' + pct(x.hit_rate) + '</td><td>' + yen(x.stake) + '</td><td>' + yen(x.ret) + '</td><td>' + pct(x.roi) + '</td><td>' + (x.max_payout ? yen(x.max_payout) : '') + '</td></tr>'; };
+      return '<div class="hp"><h3>' + E(p.label) + '</h3><div style="overflow-x:auto"><table><tr><th>開催</th><th>R</th><th>的中R</th><th>的中率</th><th>購入</th><th>払戻</th><th>回収率</th><th>最高払戻</th></tr>' +
+        (p.rows.length ? p.rows.map(function (x) { return tr(x); }).join('') + (p.rows.length > 1 ? tr(p.sum, true) : '') : '<tr><td class="muted" colspan="8">まだありません</td></tr>') + '</table></div>' +
+        (p.pending ? '<div class="muted">結果待ち ' + p.pending + 'R</div>' : '') + '</div>';
+    }).join('') + '</div><div class="muted">右へ送ると 今の開催 → 前日 → 前々日 → 全日程</div>';
+    $('#sumx').outerHTML = h;
+  });
   var run = function () {
     var g = [$('#g1').value, $('#g2').value].filter(Boolean); if ($('#ga').value.trim()) g.push('attr:' + $('#ga').value.trim()); if (!g.length) g = ['sport'];
     var q = 'stats?group=' + encodeURIComponent(g.join(',')) + ($('#gs').value ? '&sport=' + $('#gs').value : '') + ($('#gf').value ? '&from=' + $('#gf').value : '') + ($('#gt').value ? '&to=' + $('#gt').value : '');

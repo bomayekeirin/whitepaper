@@ -222,3 +222,39 @@ export async function betStats(env, q) {
   const waiting = (await env.DB.prepare("SELECT COUNT(*) AS n FROM wp_bets WHERE status IN ('pending','unsupported')").first()).n;
   return { ok: true, groups, rows, skips, waiting };
 }
+
+// 2026-12-10：成績の一覧（管理画面「成績」のいちばん上）。今日・今の開催・前日・前々日・全日程の5つ。開催ページごとの行と合計
+export async function betSummary(env) {
+  const jst = (ts) => new Date((ts + 9 * 3600) * 1000).toISOString().slice(0, 10);
+  const t = Math.floor(Date.now() / 1000), today = jst(t), y1 = jst(t - 86400), y2 = jst(t - 2 * 86400);
+  const running = (await env.DB.prepare("SELECT id FROM wp_pages WHERE start_date <= ? AND end_date >= ?").bind(today, today).all()).results.map((r) => r.id);
+  const base = `SELECT b.page_id, p.sport, p.venue_name, p.start_date, p.end_date, p.slot,
+      COUNT(*) AS bets, COUNT(DISTINCT b.race_date || '|' || b.race_no) AS races,
+      COUNT(DISTINCT CASE WHEN b.status = 'hit' THEN b.race_date || '|' || b.race_no END) AS hit_races,
+      SUM(CASE WHEN b.status = 'void' THEN 0 ELSE b.stake END) AS stake, SUM(CASE WHEN b.status = 'void' THEN b.return_yen ELSE 0 END) AS void_ret,
+      SUM(CASE WHEN b.status = 'void' THEN 0 ELSE b.return_yen END) AS ret, MAX(b.payout_yen) AS max_payout
+    FROM wp_bets b LEFT JOIN wp_pages p ON p.id = b.page_id
+    WHERE b.status IN ('hit','miss','void') AND b.late = 0`;
+  const panel = async (label, where, binds) => {
+    const rows = (await env.DB.prepare(`${base} ${where} GROUP BY b.page_id ORDER BY p.sport, p.slot, p.venue_name`).bind(...binds).all()).results.map((r) => ({
+      page_id: r.page_id, title: r.sport ? (r.sport === 'boat' ? 'ボートレース' + r.venue_name : r.venue_name + '競輪') : '（ページなし）', sport: r.sport, slot: r.slot, start_date: r.start_date, end_date: r.end_date,
+      races: r.races, hit_races: r.hit_races, bets: r.bets, stake: r.stake || 0, ret: r.ret || 0, max_payout: r.max_payout || 0,
+      hit_rate: r.races ? Math.round(r.hit_races / r.races * 1000) / 10 : null, roi: r.stake ? Math.round((r.ret || 0) / r.stake * 1000) / 10 : null }));
+    const sum = rows.reduce((a, r) => ({ races: a.races + r.races, hit_races: a.hit_races + r.hit_races, bets: a.bets + r.bets, stake: a.stake + r.stake, ret: a.ret + r.ret, max_payout: Math.max(a.max_payout, r.max_payout) }), { races: 0, hit_races: 0, bets: 0, stake: 0, ret: 0, max_payout: 0 });
+    sum.hit_rate = sum.races ? Math.round(sum.hit_races / sum.races * 1000) / 10 : null;
+    sum.roi = sum.stake ? Math.round(sum.ret / sum.stake * 1000) / 10 : null;
+    const pend = await env.DB.prepare(`SELECT COUNT(DISTINCT b.race_date || '|' || b.race_no || b.page_id) AS n FROM wp_bets b WHERE b.status = 'pending' AND b.late = 0 ${where.replace(/^AND/, 'AND')}`).bind(...binds).first();
+    return { label, rows, sum, pending: pend ? pend.n : 0 };
+  };
+  const inRun = running.length ? `AND b.page_id IN (${running.map(() => '?').join(',')})` : 'AND 0';
+  return {
+    ok: true, today,
+    panels: [
+      await panel(`今日（${today.slice(5).replace('-', '/')}）`, 'AND b.race_date = ?', [today]),
+      await panel('今の開催（全日程の累計）', inRun, running),
+      await panel(`前日（${y1.slice(5).replace('-', '/')}）`, 'AND b.race_date = ?', [y1]),
+      await panel(`前々日（${y2.slice(5).replace('-', '/')}）`, 'AND b.race_date = ?', [y2]),
+      await panel('全日程', '', []),
+    ],
+  };
+}
