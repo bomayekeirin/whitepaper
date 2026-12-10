@@ -216,7 +216,7 @@ function selectCard(main) {
     var uc = document.createElement('div'); uc.style.marginTop = '14px';
     var us = (j.urls || []);
     var txt = us.map(function (u) { return u.title + (u.status === 'draft' ? '（下書き）' : '') + '\n' + u.url; }).join('\n\n');
-    uc.innerHTML = '<div>URL を一括コピー（今日の開催 ' + us.length + '件・1Rの早い順）</div>' + (us.length ? '<pre class="urls">' + E(txt) + '</pre>' : '<div class="muted">今日の開催ページはありません</div>');
+    uc.innerHTML = '<div>URL を一括コピー（今日の開催 ' + us.length + '件・1Rの早い順）</div>' + (us.length ? '' : '<div class="muted">今日の開催ページはありません</div>');      // 2026-12-10：中身の窓は出さない
     if (us.length) {
       var b5 = document.createElement('button'); b5.className = 's'; b5.textContent = 'すべての URL をコピー';
       b5.onclick = function () { navigator.clipboard.writeText(txt).then(function () { b5.textContent = 'コピーしました'; setTimeout(function () { b5.textContent = 'すべての URL をコピー'; }, 1500); }); };
