@@ -1,4 +1,4 @@
-// ホワイトペーパー keirin-fetch.js 第11版（2026-12-09）  ※第11版：出走表の生データを200000字まで・record を先頭に（20000字で切れて競走得点が読めない選手がいた）。当日以降の出走表を1回取り直す  ※第10版：取得の失敗の記録は2時間で消す・管理画面には直近2時間だけ。競走得点のありかの調べは止めた  ※旧：第9版（2026-12-09）  ※第9版：出走表に records（選手ごとの成績。競走得点はここにあるとみる）も頼み、選手ごとに生データへ入れる。調べの不具合（空の配列で止まる）を直し、records の中身の項目名を記録  ※第8版：競走得点のありかを探す一時の調べ（scoreProbe）  ※第7版：出走表の生データを 20000 字まで保存  ※第6版：払戻・着順の読み方を関数に分けた（過去結果 hist.js と共用。動きは同じ）  ※第5版：締切前のオッズ（60・30・10・3分前の4回。3連単・3連複・2車単・2車複・ワイド）  ※第4版：払戻に2車複（quinella）・ワイド（quinellaPlace）を追加（項目名は Brain の WT_RESULT_FIELDS と同じ）  ※第3版：選手コメント（前検日・レース後）の取得  ※第2版：開催コード探しの失敗を記録、今すぐ取得では1時間の待ちを飛ばす、対象の開催を状況に出す
+// ホワイトペーパー keirin-fetch.js 第13版（2026-12-10）  ※第13版：結果の生データを切らずに入れる（前は4000字で切れて JSON が壊れていた）、直近7日の壊れた分を取り直す  ※第11版（2026-12-09）  ※第11版：出走表の生データを200000字まで・record を先頭に（20000字で切れて競走得点が読めない選手がいた）。当日以降の出走表を1回取り直す  ※第10版：取得の失敗の記録は2時間で消す・管理画面には直近2時間だけ。競走得点のありかの調べは止めた  ※旧：第9版（2026-12-09）  ※第9版：出走表に records（選手ごとの成績。競走得点はここにあるとみる）も頼み、選手ごとに生データへ入れる。調べの不具合（空の配列で止まる）を直し、records の中身の項目名を記録  ※第8版：競走得点のありかを探す一時の調べ（scoreProbe）  ※第7版：出走表の生データを 20000 字まで保存  ※第6版：払戻・着順の読み方を関数に分けた（過去結果 hist.js と共用。動きは同じ）  ※第5版：締切前のオッズ（60・30・10・3分前の4回。3連単・3連複・2車単・2車複・ワイド）  ※第4版：払戻に2車複（quinella）・ワイド（quinellaPlace）を追加（項目名は Brain の WT_RESULT_FIELDS と同じ）  ※第3版：選手コメント（前検日・レース後）の取得  ※第2版：開催コード探しの失敗を記録、今すぐ取得では1時間の待ちを飛ばす、対象の開催を状況に出す
 // 競輪の取得（WinTicket）。対象は開催ページのある開催だけ。AI は使わない。取り方は BattleBank と同じ（Worker は東京配置）。
 //   ・開催の JSON（cups/{開催コード}）：日程（schedules）とレース一覧（races）→ keirin_races。1開催1時間に1回
 //   ・出走表（fields=race,entries,players）と並び予想（fields=linePrediction）：当日・翌日のレース。発走前に2時間ごと取り直す
@@ -115,7 +115,7 @@ async function refreshCups(env, budget) {
         `INSERT INTO keirin_races (race_date, venue_id, race_no, cup_code, day_no, race_id, start_at, close_at, cancel, status, race_json) VALUES (?,?,?,?,?,?,?,?,?,?,?)
          ON CONFLICT(race_date, venue_id, race_no) DO UPDATE SET cup_code = excluded.cup_code, day_no = excluded.day_no, race_id = excluded.race_id, start_at = excluded.start_at,
            close_at = excluded.close_at, cancel = excluded.cancel, status = excluded.status, race_json = excluded.race_json`
-      ).bind(s.date, p.venue_id, race.number, cup.cup_code, s.day, race.id == null ? null : String(race.id), num(race.startAt), num(race.closeAt), race.cancel ? 1 : 0, num(race.status), JSON.stringify(race).slice(0, 4000)));
+      ).bind(s.date, p.venue_id, race.number, cup.cup_code, s.day, race.id == null ? null : String(race.id), num(race.startAt), num(race.closeAt), race.cancel ? 1 : 0, num(race.status), JSON.stringify(race)));
     }
     await env.DB.batch(stmts);
   }
@@ -185,7 +185,7 @@ async function refreshCards(env, budget) {
           Number.isInteger(pl.group) ? pl.group : null, e.absent ? 1 : 0, JSON.stringify({ record: recOf(e.playerId), entry: e, player: pl }).slice(0, 200000)));      // 第11版：20000字でも成績の長い選手は切れて JSON が壊れ、競走得点を読めなかった → 200000字、record を先頭に
     }
     if (j.race) stmts.push(env.DB.prepare('UPDATE keirin_races SET race_json = ?, cancel = ?, status = ? WHERE race_date = ? AND venue_id = ? AND race_no = ?')
-      .bind(JSON.stringify(j.race).slice(0, 4000), j.race.cancel ? 1 : 0, Number.isFinite(j.race.status) ? j.race.status : null, r.race_date, r.venue_id, r.race_no));
+      .bind(JSON.stringify(j.race), j.race.cancel ? 1 : 0, Number.isFinite(j.race.status) ? j.race.status : null, r.race_date, r.venue_id, r.race_no));
     const l = await getJson(env, raceUrl(r, 'linePrediction'), budget);
     if (l.ok && l.j && l.j.linePrediction) {
       const lp = l.j.linePrediction;
@@ -261,7 +261,21 @@ async function refreshResults(env, budget) {
     if (!complete && tries < 6) { await mark.run(); continue; }      // 払戻がそろうまで待つ（6回まで）
     const order = orderFrom(j, payouts);
     await env.DB.batch([mark, env.DB.prepare("INSERT OR REPLACE INTO keirin_results (race_date, venue_id, race_no, status, order_json, payouts_json, scratched_json, raw_results, fetched_at) VALUES (?,?,?,'settled',?,?,?,?,?)")
-      .bind(r.race_date, r.venue_id, r.race_no, JSON.stringify(order), JSON.stringify(payouts), JSON.stringify(scratched), JSON.stringify(j.results || []).slice(0, 4000), t)]);
+      .bind(r.race_date, r.venue_id, r.race_no, JSON.stringify(order), JSON.stringify(payouts), JSON.stringify(scratched), JSON.stringify(j.results || []), t)]);
+  }
+  // 2026-12-10：前は結果の生データを4000文字で切っていたため、JSON が壊れてリトルの束で winticket_results が空になっていた（高知 12/9・小田原 12/10・佐世保 12/10 の報告）。
+  // 切らずに入れるよう直し、壊れて入っている直近7日の分は取り直す（1回に4レースまで）
+  if (budget.n < 1) return;
+  const bad = (await env.DB.prepare(
+    `SELECT r.* FROM keirin_results x JOIN keirin_races r ON r.race_date = x.race_date AND r.venue_id = x.venue_id AND r.race_no = x.race_no
+      WHERE x.status = 'settled' AND x.race_date >= ? AND (x.raw_results IS NULL OR json_valid(x.raw_results) = 0) LIMIT 4`
+  ).bind(addDays(jstDate(t), -7)).all()).results;
+  for (const r of bad) {
+    if (budget.n < 1) break;
+    const g = await getJson(env, raceUrl(r, 'race,results'), budget);
+    if (!g.ok || !g.j) continue;
+    await env.DB.prepare('UPDATE keirin_results SET raw_results = ? WHERE race_date = ? AND venue_id = ? AND race_no = ?')
+      .bind(JSON.stringify(g.j.results || []), r.race_date, r.venue_id, r.race_no).run();
   }
 }
 
