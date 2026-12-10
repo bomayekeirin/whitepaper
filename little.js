@@ -98,7 +98,7 @@ const NOTES = {
     times: 'start_at・close_at は unix 秒、start_hm・close_hm は日本時間',
     entries: 'winticket に取得元（WinTicket）の選手・出走の生データ（取れたときだけ）',
     line: '並び予想（WinTicket）。lines は車番の並び',
-    comments: 'inspection＝前検日コメント（初日のレース）、after＝レース後コメント（2日目以降のレースに、その選手の前走の発言）。threads は質問と答え。手を加えていない',
+    comments: 'inspection＝前検日コメント（初日のレース）、after＝レース後コメント（2日目以降のレースに、その選手の前走の発言）。threads は質問と答え。手を加えていない。inspection_fallback＝2日目以降でレース後コメントがまだ無い選手の、同じ開催の前検日コメント（from_date＝その日。F2 のモーニング・ミッドナイトは WinTicket のコメントが前検日のまま変わらない日がある）',
     weather_ahead: 'その日の最初のレースの4時間前（ナイター・ミッドナイトの開催は6時間前）に1回だけ取る Open-Meteo の予報。1R・中ほど・最終レース（12Rなら1・6・12R、7Rなら1・4・7R、9Rなら1・5・9R）だけ値が入り、ほかは null。race_at＝そのレースの発走時刻、at＝取った時刻。項目と rel は weather と同じ',
     weather: 'Open-Meteo の予報（レースの30分前の時点）。rel：head＝ホーム向かい風、tail＝バック向かい風、cross＝横風、indoor＝屋内、null＝向きの登録なし・0.5m未満',
     result: 'order は着順と車番。payouts は3連単・3連複・2車単・2車複・ワイド（円・人気）。winticket_results は WinTicket の結果の生データ（factor＝決まり手の1文字、standing＝S、back＝B、margin＝着差、finalHalfRecord＝上がり）',
@@ -140,6 +140,8 @@ async function keirinRaces(env, page, date) {
     q('SELECT * FROM keirin_comment_state WHERE race_date = ? AND venue_id = ?'),
     q('SELECT race_no, mins, taken_at, odds_json FROM keirin_odds WHERE race_date = ? AND venue_id = ? ORDER BY race_no, mins DESC'),
   ]);
+  // 2026-12-10：2日目以降でレース後コメントが無い選手のため、同じ開催の前検日コメントも付ける（comments.inspection_fallback）
+  const insp = (await env.DB.prepare("SELECT player_id, name, threads_json, race_date FROM keirin_comments WHERE venue_id = ? AND kind = 'inspection' AND race_date < ? AND race_date >= ? AND player_id IS NOT NULL ORDER BY race_date DESC").bind(v, date, page.start_date).all()).results;
   const wx = await weatherMap(env, 'keirin', v, date);
   const wa = await aheadMap(env, 'keirin', v, date);
   return races.map((r) => {
@@ -160,6 +162,10 @@ async function keirinRaces(env, page, date) {
         kind: r.day_no === 1 ? 'inspection' : 'after',
         complete: cs ? !!cs.complete : false, checked_at: cs ? cs.checked_at : null,
         items: comments.filter((c) => c.race_no === r.race_no).map((c) => ({ car: c.car_no, kind: c.kind, player_id: c.player_id, name: c.name, head: c.head, threads: parse(c.threads_json) || [], fetched_at: c.fetched_at })),
+        inspection_fallback: r.day_no > 1 ? entries.filter((e) => e.race_no === r.race_no && !e.absent && !comments.some((c) => c.race_no === r.race_no && c.car_no === e.car_no && c.kind === 'after')).map((e) => {
+          const c = insp.find((x) => x.player_id === e.player_id);
+          return c ? { car: e.car_no, player_id: e.player_id, name: e.name, from_date: c.race_date, threads: parse(c.threads_json) || [] } : null;
+        }).filter(Boolean) : [],
       },
       weather: wx.get(r.race_no) || null,
       weather_ahead: wa.get(r.race_no) || null,
