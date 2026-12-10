@@ -496,7 +496,7 @@ export function renderPage(p) {
 <meta charset="UTF-8">
 <meta name="viewport" content="width=${viewW}, minimum-scale=0.05, maximum-scale=10">
 <meta name="robots" content="noindex">
-<link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2"><link rel="manifest" href="/manifest.webmanifest">
 <title>${esc(faxLeft)}</title>
 ${ogImage ? `<meta property="og:title" content="White Paper"><meta property="og:image" content="${esc(ogImage)}"><meta property="og:image:width" content="1280"><meta property="og:image:height" content="720"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${esc(ogImage)}">` : ''}
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

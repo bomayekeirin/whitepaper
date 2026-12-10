@@ -51,7 +51,7 @@ const BLANK = '<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><meta 
 const blank = (status = 200) => html(BLANK, status);
 // ホーム：白地の中央に小さくロゴ（仕様：「White Paper」全て同サイズ・Light 300。末尾の r の右にブロックカーソル状の黒い四角。
 //   幅はフォントサイズの約0.47倍・高さ約0.88倍・下端をベースラインに揃える・文字との間隔約0.16倍。ブロックまで含めて中央配置）
-const HOME = '<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>White Paper</title><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="manifest" href="/manifest.webmanifest">'
+const HOME = '<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>White Paper</title><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2"><link rel="manifest" href="/manifest.webmanifest">'
   + '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
   + '<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Mono:wght@300&display=swap" rel="stylesheet">'
   + '<style>html,body{margin:0;height:100%;background:#fff}body{display:flex;align-items:center;justify-content:center}'
