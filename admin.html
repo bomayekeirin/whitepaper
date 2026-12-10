@@ -533,8 +533,22 @@ function boatView() {
 // ポスト（X に出す文面。リトルが作って送ってくる）。コピーすると「コピー済み」になる
 var postState = { cat: '', all: false };
 function fmt(t) { return t ? new Date((t + 9 * 3600) * 1000).toISOString().slice(5, 16).replace('T', ' ') : '—'; }
+// リハブのハウス「ホワイトペーパー」へ競輪の買い目を送る（2026-12-10）
+var RH_ST = { ok: '送信済み', retry: '送り直し待ち', stop: '止めた', empty: '送る買い目なし' };
+function rehabCard() {
+  api('rehab').then(function (r) {
+    var c = $('#rh'); if (!c) return;
+    var rows = r.rows.map(function (x) { return '<div>' + fmt(x.sent_at) + '　' + E(x.venue || '') + x.race_no + 'R　' + (RH_ST[x.status] || x.status) + (x.code && x.status !== 'ok' ? '（' + E(x.code) + '）' : '') + '</div>'; }).join('');
+    c.innerHTML = '<h2>リハブへの買い目</h2><div class="muted">競輪の全開催の買い目を、締切の17分前に1レースずつ、リハブのハウス「ホワイトペーパー」へ送る（リハブが締切の15分前に買い目カードにする）。ボートは送らない。' +
+      (r.token ? '' : '<br><b>トークン（REHAB_HOOK_TOKEN）がまだ入っていない。</b>') + '</div>' +
+      '<label style="display:flex;align-items:center;gap:6px;margin-top:8px"><input type="checkbox" id="rhon" style="width:auto"' + (r.on ? ' checked' : '') + (r.token ? '' : ' disabled') + '>送る</label>' +
+      '<div class="sbox" style="margin-top:8px">' + (rows || '<div class="muted">まだ送っていない</div>') + '</div>';
+    var cb = $('#rhon'); if (cb) cb.onchange = function () { api('rehab', { method: 'POST', body: { on: cb.checked } }).then(rehabCard); };
+  });
+}
 function postView() {
-  var main = $('#main'); main.innerHTML = '<div class="card"><h2>ポスト</h2><div id="pc0" class="muted">読み込み中</div></div><div id="pl"></div>';
+  var main = $('#main'); main.innerHTML = '<div class="card" id="rh"><h2>リハブへの買い目</h2><div class="muted">読み込み中</div></div><div class="card"><h2>ポスト</h2><div id="pc0" class="muted">読み込み中</div></div><div id="pl"></div>';
+  rehabCard();
   var draw = function (r) {
     var cnt = {}; r.counts.forEach(function (c) { cnt[c.category] = c; });
     var total = r.counts.reduce(function (a, c) { return a + (c.new || 0); }, 0);
