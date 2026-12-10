@@ -1,4 +1,4 @@
-// ホワイトペーパー page.js 第44版（2026-12-10）  ※第44版：着順の案内と四角の列を px でそろえる（文字の大きさの違いでずれていた）  ※第43版：帯の列の位置を明示（結果一覧が左に来ていた）  ※第42版：着順の四角は競輪＝前の日すべて（間隔を詰める）、ボート＝前日だけ  ※第41版：帯の中をレースごとの行に（コメントと考察の見出しの高さをそろえる）、コメントのレース番号を黒地白字、前の日の着順の四角  ※第40版：選手コメントは本文と加筆分をまとめて車番順・同じ形で  ※第39版：開催の枠から（初日）などを外した  ※第38版：曜日とグレードの間にスペース  ※第37版：開催の枠「12/10(木)F2小田原競輪（初日）」「［モーニング］直近締切…」  ※第36版：開催の枠の「全○R」を外した  ※第35版：開催の枠の上端を今日の帯の見出しの上端に合わせる（倍率が変わっても）、枠線5px・文字20px、曜日、「直近締切」  ※第34版：帯の見出しを「12/10 G3 …」に、左の列の上に開催の枠  ※第33版：朱色の文字を一段太く（本文300→400、数字400→500）  ※第32版：朱色（［朱］、競走得点の上位5人、的中の払戻）、○×を少し右下へ  ※第31版：左の列は帯の中身と同じ高さから、前の日の天気・ニュース・コメントの見出しに日、終了分の見出しの文字は灰色、ヘッダーを上へ  ※第30版：帯の見出しを小さく（引き 約16px・寄り 23px）  ※第29版：的中の印を #D62B26 の図形に（○／二重丸 4,000円以上／三重丸 10,000円以上、払戻の合計で）  ※第28版：左の情報の列＋右の日ごとの帯（新しい日が上、黒い区切り線と見出し、見出しは倍率で大きさを変える）  ※第27版：返還艇・欠車と返還額を結果の行に、全部返還は×を付けない  ※第26版：競輪のコメントの右の列には大見出しを出さない、コメントのレース番号を18px  ※第25版：選手コメントはボート1列・競輪2列  ※第24版：「終了　結果 1-5-3 ×」、○×を18pxに  ※第23版：同じレースの考察は新しい1本だけ出す  ※第22版：的中の印は2行目の着順の右（的中なら払戻額も）、決まり手と買い目の下の払戻は出さない  ※第21版：考察と買い目のレースの見出しを2段に（「○R　S級 初日特選」太字・○R は20px／「投票締切 H:MM　終了　1-4-3 逃げ」）  ※第20版：締切後の取り消し線・「終了」・結果と払戻・的中の印（朱色の○／×）、1日の全レース後に「○月○日 初日 結果」の列、考察と買い目は1日分を1列に  ※第19版：情報の列の並び（水面・バンク情報→天気→出場選手→ニュース等）、選手コメントは単独の列、買い目の式の右に（○点）  ※第18版：考察と買い目・買い目の「○R」を 18px に（共通）  ※第17版：「（H:MM加筆済み）」は天気の行だけに付ける  ※第16版：考察の本文は太字にせず、本文に書かれた買い目の行は出さない  ※第15版：考察の見出しの全角数字・「レース」も読む  ※旧：第14版（2026-12-09）  ※第14版：考察と買い目をレースごとに組にし、その日の情報（コメント・天気・ニュース）の右の列から大見出し「考察と買い目」で並べる  ※第13版：買い目はレースごとに段を分け「○R 投票締切 H:MM」（○R と時刻は中太）、式ごとに1行で圧縮表記  ※第12版：記録した買い目（wp_bets）を日ごとの「買い目」として出す（解除前は黒塗り。中身は HTML に入れない）  ※第11版：前の版で作ったコメント記事の見出し（「選手コメント（前検日）」など）も新しい呼び方で出す  ※第10版：出場選手を3列に（得点の高い順に左上から下へ、次の列へ）  ※第9版：コンテンツの大見出し（バンク情報・出場選手・選手コメントなど）はいつも出し、大見出しだけ下線。選手コメントは大見出し「前検日選手コメント」等の下にレースごとの「1R」。競走得点の小数点以下をさらに小さく  ※第8版：バンク情報の下に「出場選手」（級ごとの中見出し、名前の右に競走得点を小さく、2列で縦に並べる）  ※第7版：冒頭に場の基本情報（バンク情報／水面情報。開くたびにその時点の値で作り、保存しない。ボンバイエ指示の統一事項）  ※第6版：①車番と選手名を少し太く（500。選手コメントの行は自動、ほかの記事は［太］…［／太］）②文字量が多いときは、開いた直後の引きを強くし、紙の周りの白い余白も見えるようにする（ボンバイエ指示）  ※第5版：ズームの吸着（読める倍率の近くで指を離すと、近い段が画面の中央に収まるよう横位置を合わせる）  ※第4版：書体を Noto Sans Mono（英数字）＋Noto Sans JP（日本語）に（「Noto Sans Mono JP」は配布されておらず読み込めていなかった）。og:image  ※第3版：加筆の行（行ごとに加筆時刻）  ※第2版：アイコンの指定
+// ホワイトペーパー page.js 第45版（2026-12-10）  ※第45版：競輪の帯は前の形（コメント2列→考察→結果）に戻す。コメントの見せ方（黒地のR・着順の四角）はそのまま  ※第44版：着順の案内と四角の列を px でそろえる（文字の大きさの違いでずれていた）  ※第43版：帯の列の位置を明示（結果一覧が左に来ていた）  ※第42版：着順の四角は競輪＝前の日すべて（間隔を詰める）、ボート＝前日だけ  ※第41版：帯の中をレースごとの行に（コメントと考察の見出しの高さをそろえる）、コメントのレース番号を黒地白字、前の日の着順の四角  ※第40版：選手コメントは本文と加筆分をまとめて車番順・同じ形で  ※第39版：開催の枠から（初日）などを外した  ※第38版：曜日とグレードの間にスペース  ※第37版：開催の枠「12/10(木)F2小田原競輪（初日）」「［モーニング］直近締切…」  ※第36版：開催の枠の「全○R」を外した  ※第35版：開催の枠の上端を今日の帯の見出しの上端に合わせる（倍率が変わっても）、枠線5px・文字20px、曜日、「直近締切」  ※第34版：帯の見出しを「12/10 G3 …」に、左の列の上に開催の枠  ※第33版：朱色の文字を一段太く（本文300→400、数字400→500）  ※第32版：朱色（［朱］、競走得点の上位5人、的中の払戻）、○×を少し右下へ  ※第31版：左の列は帯の中身と同じ高さから、前の日の天気・ニュース・コメントの見出しに日、終了分の見出しの文字は灰色、ヘッダーを上へ  ※第30版：帯の見出しを小さく（引き 約16px・寄り 23px）  ※第29版：的中の印を #D62B26 の図形に（○／二重丸 4,000円以上／三重丸 10,000円以上、払戻の合計で）  ※第28版：左の情報の列＋右の日ごとの帯（新しい日が上、黒い区切り線と見出し、見出しは倍率で大きさを変える）  ※第27版：返還艇・欠車と返還額を結果の行に、全部返還は×を付けない  ※第26版：競輪のコメントの右の列には大見出しを出さない、コメントのレース番号を18px  ※第25版：選手コメントはボート1列・競輪2列  ※第24版：「終了　結果 1-5-3 ×」、○×を18pxに  ※第23版：同じレースの考察は新しい1本だけ出す  ※第22版：的中の印は2行目の着順の右（的中なら払戻額も）、決まり手と買い目の下の払戻は出さない  ※第21版：考察と買い目のレースの見出しを2段に（「○R　S級 初日特選」太字・○R は20px／「投票締切 H:MM　終了　1-4-3 逃げ」）  ※第20版：締切後の取り消し線・「終了」・結果と払戻・的中の印（朱色の○／×）、1日の全レース後に「○月○日 初日 結果」の列、考察と買い目は1日分を1列に  ※第19版：情報の列の並び（水面・バンク情報→天気→出場選手→ニュース等）、選手コメントは単独の列、買い目の式の右に（○点）  ※第18版：考察と買い目・買い目の「○R」を 18px に（共通）  ※第17版：「（H:MM加筆済み）」は天気の行だけに付ける  ※第16版：考察の本文は太字にせず、本文に書かれた買い目の行は出さない  ※第15版：考察の見出しの全角数字・「レース」も読む  ※旧：第14版（2026-12-09）  ※第14版：考察と買い目をレースごとに組にし、その日の情報（コメント・天気・ニュース）の右の列から大見出し「考察と買い目」で並べる  ※第13版：買い目はレースごとに段を分け「○R 投票締切 H:MM」（○R と時刻は中太）、式ごとに1行で圧縮表記  ※第12版：記録した買い目（wp_bets）を日ごとの「買い目」として出す（解除前は黒塗り。中身は HTML に入れない）  ※第11版：前の版で作ったコメント記事の見出し（「選手コメント（前検日）」など）も新しい呼び方で出す  ※第10版：出場選手を3列に（得点の高い順に左上から下へ、次の列へ）  ※第9版：コンテンツの大見出し（バンク情報・出場選手・選手コメントなど）はいつも出し、大見出しだけ下線。選手コメントは大見出し「前検日選手コメント」等の下にレースごとの「1R」。競走得点の小数点以下をさらに小さく  ※第8版：バンク情報の下に「出場選手」（級ごとの中見出し、名前の右に競走得点を小さく、2列で縦に並べる）  ※第7版：冒頭に場の基本情報（バンク情報／水面情報。開くたびにその時点の値で作り、保存しない。ボンバイエ指示の統一事項）  ※第6版：①車番と選手名を少し太く（500。選手コメントの行は自動、ほかの記事は［太］…［／太］）②文字量が多いときは、開いた直後の引きを強くし、紙の周りの白い余白も見えるようにする（ボンバイエ指示）  ※第5版：ズームの吸着（読める倍率の近くで指を離すと、近い段が画面の中央に収まるよう横位置を合わせる）  ※第4版：書体を Noto Sans Mono（英数字）＋Noto Sans JP（日本語）に（「Noto Sans Mono JP」は配布されておらず読み込めていなかった）。og:image  ※第3版：加筆の行（行ごとに加筆時刻）  ※第2版：アイコンの指定
 // 開催ページ（表のページ）の HTML を作る。白背景・文字だけ・等幅。
 //   ・黒塗りの中身は、解除されていない人には HTML に入れない（長さだけ合わせた伏せ字を置く）
 //   ・ページの変更は加筆だけ。記事ごとに、公開後に足したものは「H:MM（加筆済み）」を付ける
@@ -284,6 +284,11 @@ export function renderPage(p) {
     const nos = [...new Set([...cm.keys(), ...pr.keys()])].sort((x, y) => x - y);
     const rowsH = nos.map((n) => Math.max(cm.has(n) ? estimateHeight(cm.get(n), (lines.get(cm.get(n).id) || []).length) / (keirin ? 2 : 1) + 40 : 0, pr.has(n) ? estimateHeight(pr.get(n)) : 0));
     const w = (cm.size ? cW + COL_GAP : 0) + (pr.size ? COL_W + COL_GAP : 0) + (res.length ? COL_W + COL_GAP : 0);
+    if (keirin) {
+      const ch = [...cm.values()].reduce((h, a) => h + estimateHeight(a, (lines.get(a.id) || []).length) + 40, 0) / 2;
+      const ph = [...pr.values()].reduce((h, a) => h + estimateHeight(a), 0);
+      return { day: d, past: dateOfDay(d) < today, label: bandLabel(d), cm, pr, res, nos, h: 120 + Math.max(ch, ph, res.reduce((h, a) => h + estimateHeight(a), 0)), w };
+    }
     const resH = res.reduce((h, a) => h + estimateHeight(a), 0);
     return { day: d, past: dateOfDay(d) < today, label: bandLabel(d), cm, pr, res, nos, h: 120 + Math.max(rowsH.reduce((x, y) => x + y, 0), resH), w };
   });
@@ -395,7 +400,7 @@ export function renderPage(p) {
   const leftHtml = boxHtml + leftCol.map((a, i) => (a.kind === 'sub' ? `<div class="sub${a.line ? ' ln' : ''}">${numWrap(esc(a.title))}</div>` : art(a, leftCol[i - 1]))).join('');
   // 第41版：選手コメントのセル。レース番号は黒地に白の太字、2日目以降は右に（初日）（2日目）の小さな案内と、各選手の名前の右にその日の着順の四角
   const hist = bt.hist || { ent: {}, res: {} };
-  const commentCell = (a, d) => {
+  const commentCell = (a, d, single) => {
     const n = raceOf(a.title);
     // 第42版：競輪は初日・2日目・3日目…（前の日すべて）、ボートは前日だけ（1日2走なら2つ）
     const prevDays = keirin ? Array.from({ length: Math.max(0, d - 1) }, (_, i) => i + 1) : d > 1 ? [d - 1] : [];
@@ -409,7 +414,7 @@ export function renderPage(p) {
     const guides = prevDays.length ? `<span class="gds">${prevDays.map((pd) => `<span class="gd${keirin ? ' gk' : ''}" style="width:${Math.round(slotW * 14)}px">${gLab(pd)}</span>`).join('')}</span>` : '';
     const head1 = `<div class="crh" style="${tpl}"><span><span class="rcell">${n}R</span></span>${guides}<span></span></div>`;
     // 競輪は2列なので、右の列の上にも案内を出す
-    const head = keirin && prevDays.length ? `<div class="crh2">${head1}<div class="crh" style="${tpl}"><span></span>${guides}<span></span></div></div>` : head1;
+    const head = keirin && !single && prevDays.length ? `<div class="crh2">${head1}<div class="crh" style="${tpl}"><span></span>${guides}<span></span></div></div>` : head1;
     const rows = items.map((t) => {
       const m = /^(\d{1,2}) ([^（　\n]+)([\s\S]*)$/.exec(t);
       if (!m) return `<div class="ci" style="${tpl}"><span></span>${prevDays.length ? '<span></span>' : ''}<span class="ctx">${numWrap(esc(t))}</span></div>`;
@@ -420,9 +425,30 @@ export function renderPage(p) {
       }).join('');
       return `<div class="ci" style="${tpl}"><b class="b">${numWrap(esc(m[1] + ' ' + m[2]))}</b>${prevDays.length ? `<span class="gds">${slots}</span>` : ''}<span class="ctx">${numWrap(esc(m[3].replace(/^[\s　]+/, '')))}</span></div>`;
     }).join('');
-    return `<div class="cc${keirin ? ' k2' : ''}">${head}<div class="cbody">${rows}</div></div>`;
+    return `<div class="cc${keirin && !single ? ' k2' : ''}">${head}<div class="cbody">${rows}</div></div>`;
+  };
+  // 第45版（2026-12-10 ボンバイエ指示）：競輪はコメントの量が多いので、レースの高さはそろえず前の形（選手コメントを高さ半分ずつの2列 → 考察と買い目 → 結果一覧）に戻す。ボートはレースごとの行のまま
+  const keirinBand = (b) => {
+    const cms = b.nos.filter((n) => b.cm.has(n)).map((n) => b.cm.get(n));
+    const hs = cms.map((a) => estimateHeight(a, (lines.get(a.id) || []).length) + 40);
+    const half = hs.reduce((x, y) => x + y, 0) / 2;
+    const c1 = [], c2 = [];
+    let acc = 0;
+    cms.forEach((a, i) => { if (c2.length || (acc > 0 && acc + hs[i] / 2 > half)) c2.push(a); else { c1.push(a); acc += hs[i]; } });
+    const firstCm = cms[0];
+    const cmName0 = firstCm ? (/^\d+R\s+(.+)$/.exec(firstCm.title) || [])[1] : '';
+    const cmBase = cmName0 ? (COMMENT_NAME[cmName0] || cmName0) : '選手コメント';
+    const cmTitle = cmBase === '前検日選手コメント' || !(firstCm && firstCm.cmDay) ? cmBase : `${cmBase} ${firstCm.cmDay}`;
+    const cols = [];
+    if (c1.length) cols.push(`<div class="col">${H2(cmTitle)}${c1.map((a) => commentCell(a, b.day, true)).join('')}</div>`);
+    if (c2.length) cols.push(`<div class="col"><div class="gh2"></div>${c2.map((a) => commentCell(a, b.day, true)).join('')}</div>`);
+    const prs = b.nos.filter((n) => b.pr.has(n)).map((n) => b.pr.get(n));
+    if (prs.length) cols.push(`<div class="col">${prs.map((a, i) => art(a, prs[i - 1])).join('')}</div>`);
+    if (b.res.length) cols.push(`<div class="col">${b.res.map((a, i) => art(a, b.res[i - 1])).join('')}</div>`);
+    return `<section class="band" id="d${b.day}"><div class="sep"><span class="lab${b.past ? ' past' : ''}">${numWrap(esc(b.label))}</span></div><div class="bcols">${cols.join('')}</div></section>`;
   };
   const bandHtml = bands.map((b) => {
+    if (keirin) return keirinBand(b);
     const cols = [];
     if (b.cm.size) cols.push(cW + 'px');
     if (b.pr.size) cols.push(COL_W + 'px');
@@ -481,6 +507,7 @@ body{min-width:${viewW}px}
 .gds{display:flex}
 .crh2{display:grid;grid-template-columns:1fr 1fr;column-gap:${COL_GAP}px;align-items:end;margin:0 0 10px}
 .crh2 .crh{margin:0}
+.gh2{height:44px}
 .gd{font-size:10px;text-align:center;white-space:nowrap}
 .gd.gk{font-size:8px;letter-spacing:-.04em}
 .ci{display:grid;align-items:baseline;font-size:14px;line-height:1.95;margin:0 0 8px;break-inside:avoid}
