@@ -1,4 +1,4 @@
-// ホワイトペーパー（wpboatkeirin.tokyo） worker.js 第48版（2026-12-10）  ※第48版：競輪の開催名が空なら開くときに keirin_cups から入れる  ※第47版：成績の一覧（stats/summary）  ※第46版：little_write がオンなら記事も wpl_ で送れる、記事を出さない／出す（hidden）  ※第45版：返還（返還艇・返還額、全部返還は負けにしない）  ※第44版：1Rの4時間前から1Rの時刻の予報（weatherAheadTick）  ※第43版：競走得点の調べを止めた  ※第42版：的中の払戻額（hitYen）  ※第41版：レース種別（rlabel）  ※第40版：ボートのレースごとの結果の取得（boat-result.js）、開催ページへ締切・結果・的中の印・結果一覧の材料  ※第39版：買い目の式ごとの点数  ※第38版：そろえる操作で前の考察を残す選択（keep=first）  ※第37版：同じレースの考察が2本以上なら新しい1本だけ出す（そろえる操作で前の本を race_old に）  ※第36版：考察をそろえる操作で全角・「レース」も読み、読めなかった見出しを返す  ※旧：第35版（2026-12-09）  ※第35版：競走得点のありかを探す一時の調べ（keirin-fetch.js scoreProbe、管理画面に結果）  ※第34版：管理画面から、前の形で届いた考察を新しい形（kind=race・見出し○R）にそろえる（ボンバイエが許可した開催だけ。加筆のみの原則の例外）  ※第33版：考察と買い目をレースごとに組にして右の列に（締切は買い目の無いレースにも）  ※第32版：買い目の圧縮表記と「○R 投票締切 H:MM」  ※第31版：開催ページに記録した買い目を日ごとに出す（解除前は黒塗り）  ※第30版：開催ページの冒頭に出場選手（players.js）、管理画面に競走得点の項目名  ※第29版：開催ページの冒頭に場の基本情報（venues.js・venue-stats.js）、場ごとの集計を毎日（wp_venue_stats）  ※第28版：時事・開催のポストを日付が変わったら消す（posts.js prunePosts）  ※第27版：開催ごとの「無料」（wp_pages.free。オンなら黒塗りも全員に見せ、コードの入力欄を出さない。ボンバイエ決定・案B）  ※第26版：ポストと買い目の送信は、設定 little_write がオンならリトル用トークン（wpl_）でも受け付ける（ボンバイエ決定・案4。記事は wph_ のみ）  ※第25版：X のポストの置き場（posts.js。POST /api/hook/posts、管理画面「ポスト」、/api/little/posts）  ※第24版：ボートの過去結果の出口 /api/little/boat-history（boat-history.js）  ※第23版：WinTicket を使う定期処理（自動選定・競輪の取得・過去結果DB）を、自分自身へのサービス連携の fetch で動かす（定期実行は配置の指定〈東京〉が効かず、国外の拠点で動くと 477 になるため）  ※第22版：ボートの締切前オッズ（boat-odds.js）  ※第21版：競輪の過去結果DB（hist.js。Brain の CSV の取り込み、不足分の WinTicket 取得、/api/little/history）  ※第20版：トークンの照合の前に、見えない文字（ゼロ幅・改行・空白）と前後の引用符を取り除く（コピー時に2文字混ざって照合できなかったため）  ※第19版：/api/hook/ping の token_invalid に、受け取った値の頭4文字と長さだけを添える（値そのものは出さない。連携の不具合の切り分け用）  ※第18版：/api/hook/… に GET（トークンの確認だけ。連携先の登録時の確認用）  ※第17版：選手コメントをページにそのまま載せる（comment-post.js。停止は comment_post_off）  ※第16版：リトルからの記事の加筆 POST /api/hook/articles（素材と同じトークン。event_id で二重を防ぐ）  ※第15版：ボートの直前情報と前検タイム（boat-before.js）  ※第14版：自動公開の切り替え（設定 auto_publish。オンなら自動選定で作ったページをすぐ公開）  ※第13版：X 配信用サムネイル（thumb.js。/og/ページID/YYYYMMDD.png）、開催ページに og:image、robots.txt で X のカード取得だけ許可  ※第12版：/api/collector/…（GitHub Actions で読んだボートの前日予想 PDF のコメントの受け取り。収集用トークン）  ※第11版：買い目の記録・結果照合・累積の集計（bets.js。/api/hook/bets、管理画面の買い目と成績）  ※第10版：ボートの選手コメント（boat-comments.js。各場サイトから）  ※第9版：リトルが取りに来る置き場（little.js。/api/little/…、リトル用トークン）。競輪の選手コメントの取得（keirin-fetch.js 第3版）  ※第8版：天気の加筆（weather.js）。記事に加筆の行（wp_article_lines）  ※第7版：競輪の取得（keirin-fetch.js）を定期実行に、管理画面の「取得」に競輪の状況  ※第6版：競輪の開催名から場名とグレードの重なりを除く（冠の無い開催は開催名なし）  ※第5版：対象開催の自動選定（select.js）。選んだ開催は下書きでページを作り、コードも発行  ※第4版：ホーム画面に追加したときのアイコン・ファビコン（public/ に置き、静的アセットとして配信）  ※第3版：ボートの公式ダウンロードの取得（boat-fetch.js）を定期実行に。管理画面に取得の状況  ※第2版：ホームに小さくロゴ（文字で再現）
+// ホワイトペーパー（wpboatkeirin.tokyo） worker.js 第49版（2026-12-10）  ※第49版：開催の前の日の着順（hist）  ※第48版：競輪の開催名が空なら開くときに keirin_cups から入れる  ※第47版：成績の一覧（stats/summary）  ※第46版：little_write がオンなら記事も wpl_ で送れる、記事を出さない／出す（hidden）  ※第45版：返還（返還艇・返還額、全部返還は負けにしない）  ※第44版：1Rの4時間前から1Rの時刻の予報（weatherAheadTick）  ※第43版：競走得点の調べを止めた  ※第42版：的中の払戻額（hitYen）  ※第41版：レース種別（rlabel）  ※第40版：ボートのレースごとの結果の取得（boat-result.js）、開催ページへ締切・結果・的中の印・結果一覧の材料  ※第39版：買い目の式ごとの点数  ※第38版：そろえる操作で前の考察を残す選択（keep=first）  ※第37版：同じレースの考察が2本以上なら新しい1本だけ出す（そろえる操作で前の本を race_old に）  ※第36版：考察をそろえる操作で全角・「レース」も読み、読めなかった見出しを返す  ※旧：第35版（2026-12-09）  ※第35版：競走得点のありかを探す一時の調べ（keirin-fetch.js scoreProbe、管理画面に結果）  ※第34版：管理画面から、前の形で届いた考察を新しい形（kind=race・見出し○R）にそろえる（ボンバイエが許可した開催だけ。加筆のみの原則の例外）  ※第33版：考察と買い目をレースごとに組にして右の列に（締切は買い目の無いレースにも）  ※第32版：買い目の圧縮表記と「○R 投票締切 H:MM」  ※第31版：開催ページに記録した買い目を日ごとに出す（解除前は黒塗り）  ※第30版：開催ページの冒頭に出場選手（players.js）、管理画面に競走得点の項目名  ※第29版：開催ページの冒頭に場の基本情報（venues.js・venue-stats.js）、場ごとの集計を毎日（wp_venue_stats）  ※第28版：時事・開催のポストを日付が変わったら消す（posts.js prunePosts）  ※第27版：開催ごとの「無料」（wp_pages.free。オンなら黒塗りも全員に見せ、コードの入力欄を出さない。ボンバイエ決定・案B）  ※第26版：ポストと買い目の送信は、設定 little_write がオンならリトル用トークン（wpl_）でも受け付ける（ボンバイエ決定・案4。記事は wph_ のみ）  ※第25版：X のポストの置き場（posts.js。POST /api/hook/posts、管理画面「ポスト」、/api/little/posts）  ※第24版：ボートの過去結果の出口 /api/little/boat-history（boat-history.js）  ※第23版：WinTicket を使う定期処理（自動選定・競輪の取得・過去結果DB）を、自分自身へのサービス連携の fetch で動かす（定期実行は配置の指定〈東京〉が効かず、国外の拠点で動くと 477 になるため）  ※第22版：ボートの締切前オッズ（boat-odds.js）  ※第21版：競輪の過去結果DB（hist.js。Brain の CSV の取り込み、不足分の WinTicket 取得、/api/little/history）  ※第20版：トークンの照合の前に、見えない文字（ゼロ幅・改行・空白）と前後の引用符を取り除く（コピー時に2文字混ざって照合できなかったため）  ※第19版：/api/hook/ping の token_invalid に、受け取った値の頭4文字と長さだけを添える（値そのものは出さない。連携の不具合の切り分け用）  ※第18版：/api/hook/… に GET（トークンの確認だけ。連携先の登録時の確認用）  ※第17版：選手コメントをページにそのまま載せる（comment-post.js。停止は comment_post_off）  ※第16版：リトルからの記事の加筆 POST /api/hook/articles（素材と同じトークン。event_id で二重を防ぐ）  ※第15版：ボートの直前情報と前検タイム（boat-before.js）  ※第14版：自動公開の切り替え（設定 auto_publish。オンなら自動選定で作ったページをすぐ公開）  ※第13版：X 配信用サムネイル（thumb.js。/og/ページID/YYYYMMDD.png）、開催ページに og:image、robots.txt で X のカード取得だけ許可  ※第12版：/api/collector/…（GitHub Actions で読んだボートの前日予想 PDF のコメントの受け取り。収集用トークン）  ※第11版：買い目の記録・結果照合・累積の集計（bets.js。/api/hook/bets、管理画面の買い目と成績）  ※第10版：ボートの選手コメント（boat-comments.js。各場サイトから）  ※第9版：リトルが取りに来る置き場（little.js。/api/little/…、リトル用トークン）。競輪の選手コメントの取得（keirin-fetch.js 第3版）  ※第8版：天気の加筆（weather.js）。記事に加筆の行（wp_article_lines）  ※第7版：競輪の取得（keirin-fetch.js）を定期実行に、管理画面の「取得」に競輪の状況  ※第6版：競輪の開催名から場名とグレードの重なりを除く（冠の無い開催は開催名なし）  ※第5版：対象開催の自動選定（select.js）。選んだ開催は下書きでページを作り、コードも発行  ※第4版：ホーム画面に追加したときのアイコン・ファビコン（public/ に置き、静的アセットとして配信）  ※第3版：ボートの公式ダウンロードの取得（boat-fetch.js）を定期実行に。管理画面に取得の状況  ※第2版：ホームに小さくロゴ（文字で再現）
 // 構成：GitHub のリポジトリ直下に全ファイルを置き、main への push で自動デプロイ（Workers Builds）。
 //   アイコン類（public/ の中）だけは静的アセットとして配信し、それ以外のアドレスはすべてこのファイルが受け取る。
 //     /p/ページID           … 開催ページ（表のページ）。一般ユーザーが入れるのはここだけ
@@ -896,7 +896,50 @@ async function pageBets(env, page) {
   // 第33版：日・レースごとの締切（考察だけのレースにも出すため、買い目の有無にかかわらず）
   const deadlines = {};
   for (const [k, v] of dl) { const [date, no] = k.split('|'); const d = dayOf(page, date); if (d) deadlines[d + '|' + no] = v; }
-  return { deadlines, dlTs, results, mark, hitYen, voidYen, dayRaces, rlabel, sport: page.sport, days: [...days.entries()].map(([day_no, races]) => ({
+  // 第49版（2026-12-10 ボンバイエ指示）：選手コメントの横に出す、この開催の前の日の着順。ent＝日|R|車番（枠番）→ 選手、res＝選手 → 日 → [[着, 灰色か], …]
+  //   灰色（白抜きでない四角）は 準決勝・決勝・特選・優秀など（ボートは準優・優勝戦・特選・選抜・ドリーム）。ほかは枠だけ（Brain の直近成績と同じ見せ方）
+  const hist = { ent: {}, res: {} };
+  try {
+    const greyK = (t) => /準決|決勝|特選|優秀|特秀|ドリーム|シャイニング|スタールビー|毘沙門|白虎|青龍|朱雀|玄武/.test(t || '');
+    const greyB = (t) => /準優|優勝|特選|選抜|ドリーム|特賞|シード/.test(t || '');
+    if (page.sport === 'keirin') {
+      const ents = (await env.DB.prepare('SELECT race_date, race_no, car_no, player_id FROM keirin_entries WHERE venue_id = ? AND race_date >= ? AND race_date <= ? AND player_id IS NOT NULL').bind(page.venue_code, page.start_date, page.end_date).all()).results;
+      for (const e of ents) { const d = dayOf(page, e.race_date); if (d) hist.ent[`${d}|${e.race_no}|${e.car_no}`] = String(e.player_id); }
+      const rs = (await env.DB.prepare(`SELECT x.race_date, x.race_no, x.raw_results, r.race_json FROM keirin_results x LEFT JOIN keirin_races r ON r.race_date = x.race_date AND r.venue_id = x.venue_id AND r.race_no = x.race_no
+          WHERE x.venue_id = ? AND x.race_date >= ? AND x.race_date <= ? AND x.status = 'settled'`).bind(page.venue_code, page.start_date, page.end_date).all()).results;
+      for (const r of rs) {
+        const d = dayOf(page, r.race_date);
+        let raw = [], rj = {};
+        try { raw = JSON.parse(r.raw_results || '[]') || []; } catch (e) { raw = []; }
+        try { rj = JSON.parse(r.race_json || '{}') || {}; } catch (e) { rj = {}; }
+        const g = greyK(String(rj.raceType3 || rj.raceType || ''));
+        for (const x of Array.isArray(raw) ? raw : []) {
+          if (!x || !x.playerId) continue;
+          const pos = Number.isInteger(x.order) && x.order >= 1 ? x.order : null;
+          const key = String(x.playerId);
+          ((hist.res[key] = hist.res[key] || {})[d] = hist.res[key][d] || []).push([pos, g, r.race_no]);
+        }
+      }
+    } else {
+      const ents = (await env.DB.prepare('SELECT race_date, race_no, lane, reg_no FROM boat_entries WHERE jcd = ? AND race_date >= ? AND race_date <= ?').bind(page.venue_code, page.start_date, page.end_date).all()).results;
+      for (const e of ents) { const d = dayOf(page, e.race_date); if (d) hist.ent[`${d}|${e.race_no}|${e.lane}`] = String(e.reg_no); }
+      const types = new Map((await env.DB.prepare('SELECT race_date, race_no, race_type FROM boat_races WHERE jcd = ? AND race_date >= ? AND race_date <= ?').bind(page.venue_code, page.start_date, page.end_date).all()).results.map((r) => [r.race_date + '|' + r.race_no, r.race_type]));
+      const seen = new Set();
+      const add = (date, no, reg, pos) => {
+        const k = `${date}|${no}|${reg}`; if (seen.has(k)) return; seen.add(k);
+        const d = dayOf(page, date);
+        ((hist.res[String(reg)] = hist.res[String(reg)] || {})[d] = hist.res[String(reg)][d] || []).push([pos, greyB(types.get(date + '|' + no)), no]);
+      };
+      for (const r of (await env.DB.prepare('SELECT race_date, race_no, reg_no, finish_pos FROM boat_results WHERE jcd = ? AND race_date >= ? AND race_date <= ?').bind(page.venue_code, page.start_date, page.end_date).all()).results) add(r.race_date, r.race_no, r.reg_no, r.finish_pos);
+      for (const r of (await env.DB.prepare("SELECT race_date, race_no, order_json FROM boat_live WHERE jcd = ? AND race_date >= ? AND race_date <= ? AND status IN ('done','partial')").bind(page.venue_code, page.start_date, page.end_date).all()).results) {
+        let o = [];
+        try { o = JSON.parse(r.order_json || '[]') || []; } catch (e) { o = []; }
+        for (const x of o) if (x.reg_no) add(r.race_date, r.race_no, x.reg_no, x.pos || null);
+      }
+    }
+    for (const k of Object.keys(hist.res)) for (const d of Object.keys(hist.res[k])) hist.res[k][d].sort((a, b) => a[2] - b[2]);
+  } catch (e) { console.error('hist error', e && e.stack ? e.stack : e); }
+  return { deadlines, dlTs, results, mark, hitYen, voidYen, dayRaces, rlabel, hist, sport: page.sport, days: [...days.entries()].map(([day_no, races]) => ({
     day_no,
     races: [...races.values()].sort((a, b) => a.race_no - b.race_no).map((x) => {
       if (x.list.every((y) => y.bet_type === 'skip')) return { race_no: x.race_no, deadline: x.deadline, lines: [{ label: '', text: '見送り' }] };
