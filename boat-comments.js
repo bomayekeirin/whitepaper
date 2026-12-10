@@ -1,4 +1,4 @@
-// ホワイトペーパー boat-comments.js 第4版（2026-12-10）  ※第4版：からつ・芦屋の全選手コメント（rc、10分ごと）、住之江の関西5社コメント（sumi）、児島の前日予想 PDF  ※第3版（2026-12-09）  ※第3版：戸田の記者寸評（公式サイトの出走表のコメント XML）  ※第2版：前日予想 PDF のコメント（GitHub Actions の Python で読み、/api/collector/… で受け取る）
+// ホワイトペーパー boat-comments.js 第5版（2026-12-10）  ※第5版：蒲郡（gama、コメント＆モーター一覧の JS、10分ごと）  ※第4版：からつ・芦屋の全選手コメント（rc、10分ごと）、住之江の関西5社コメント（sumi）、児島の前日予想 PDF  ※第3版（2026-12-09）  ※第3版：戸田の記者寸評（公式サイトの出走表のコメント XML）  ※第2版：前日予想 PDF のコメント（GitHub Actions の Python で読み、/api/collector/… で受け取る）
 // ボートの選手コメント。公式（boatrace.jp）に無いため、各場の公式サイトなどから場ごとに読む（2026-12-08 ボンバイエ「やれるだけやって」）。
 //   発言は手を加えずに保存する（要約はリトル）。対象は開催ページのある節だけ。AI は使わない。
 //   読み方（場ごと。2026-12-08 実測）：
@@ -10,6 +10,8 @@
 //     pdf    … 各場サイトの前日予想 PDF（/uploads/cdn/pdf/z_yosou/YYYYMMDD.pdf）。コメント欄の書体が PDF に登録されておらず Worker の pdf.js では読めないため、
 //               GitHub Actions（tools/boat_pdf.py、pdfplumber）で読み、POST /api/collector/boat-comments に送る。様式が確かめられた場だけ（PDF_VENUES）
 //   取り違え防止：その日の番組（B）に載っている選手のコメントだけ保存する
+//     gama   … 蒲郡の「コメント＆モーター一覧」が読む JS（/asp/gamagori/kyogi/kyogihtml/js/commentYYYYMMDD07.js）。節の全選手の当日コメント（funcToDayComment）・
+//               前日のコメント（funcBeforeComment）・レース後のコメント（funcToDayNewComment、何Rの後か付き）。2026-12-10 調べ。10分ごと
 //   kind：zenjitsu（前日）／toujitsu（当日）／comment（区分なし）／after（レース後）
 
 const now = () => Math.floor(Date.now() / 1000);
@@ -28,7 +30,7 @@ const CMS = {
 // 場ごとの読み方（複数あれば全部試す）
 export const BOAT_COMMENT_SOURCES = {
   '05': ['cms'], '06': ['cms'], '08': ['cms'], '09': ['cms'], '10': ['cms', 'mikuni'], '13': ['cms'],
-  '18': ['cms'], '19': ['cms'], '20': ['cms'], '21': ['cms', 'rc'], '24': ['omura'], '02': ['toda'], '23': ['rc'], '12': ['sumi'],
+  '18': ['cms'], '19': ['cms'], '20': ['cms'], '21': ['cms', 'rc'], '24': ['omura'], '02': ['toda'], '23': ['rc'], '12': ['sumi'], '07': ['gama'],
 };
 
 // 前日予想 PDF の様式を確かめた場（2026-12-08：とこなめで42人分を確認。若松は同じ様式の見本〈検索結果〉から。下関・多摩川・三国・尼崎は別の様式で未対応）
@@ -150,6 +152,32 @@ export function parseOmura(html) {
 }
 
 // ---- 定期実行
+// 蒲郡（2026-12-10）：JS の if( strTouban === '4075'){ strComment = '…'; } の並びを読む
+export function parseGama(js) {
+  const out = [];
+  const sec = (name) => { const a = js.indexOf('function ' + name); if (a < 0) return ''; const b = js.indexOf('\nfunction ', a + 10); return js.slice(a, b < 0 ? undefined : b); };
+  const unq = (t) => t.replace(/\\'/g, "'").replace(/\\\\/g, '\\').trim();
+  for (const [fn, kind] of [['funcToDayComment', 'toujitsu'], ['funcBeforeComment', 'zenjitsu']]) {
+    for (const m of sec(fn).matchAll(/strTouban === '(\d{4})'\)\{\s*strComment = '((?:[^'\\]|\\.)*)'/g)) {
+      const text = unq(m[2]);
+      if (text) out.push({ reg_no: Number(m[1]), kind, text });
+    }
+  }
+  // レース後：選手ごと・1〜4本目。タイプ1＝発言、3＝何R
+  const nw = sec('funcToDayNewComment');
+  const parts = nw.split(/strTouban === '(\d{4})'\)\{/);
+  for (let i = 1; i < parts.length; i += 2) {
+    const reg = Number(parts[i]);
+    for (const o of parts[i + 1].split(/strOrder === '\d'\)\{/).slice(1)) {
+      const t1 = /strType === '1' \)\{\s*strComment = '((?:[^'\\]|\\.)*)'/.exec(o);
+      const t3 = /strType === '3' \)\{\s*strComment = '((?:[^'\\]|\\.)*)'/.exec(o);
+      const text = t1 ? unq(t1[1]) : '';
+      if (text && !out.some((x) => x.reg_no === reg && x.kind === 'after' && x.text === text)) out.push({ reg_no: reg, kind: 'after', text, extra: { race_no: t3 ? Number(t3[1]) || null : null } });
+    }
+  }
+  return out;
+}
+
 export async function save(env, date, jcd, src, items, raceNo, status) {
   const t = now();
   // その日の番組（B）に載っている選手だけ残す（別の節のページを読んだときの取り違えを防ぐ）。番組がまだ無いときはそのまま
@@ -194,6 +222,14 @@ export async function boatCommentTick(env) {
           const r = await getHtml(`${RC_URL[p.jcd]}/modules/raceinfo/?page=index_racers_comment`, false);
           const o = parseRacersComment(r.text);
           await save(env, o.day === date ? date : date, p.jcd, src, o.day === date ? o.items : [], 0, `http_${r.status} day=${o.day || '-'}`);
+          continue;
+        }
+        if (src === 'gama') {      // 蒲郡：日ごとの JS（前日の15時からは翌日分も試す）
+          const st = await env.DB.prepare('SELECT checked_at FROM boat_comment_state WHERE race_date = ? AND jcd = ? AND src = ? AND race_no = 0').bind(date, p.jcd, src).first();
+          if (st && st.checked_at > t - 10 * 60) continue;
+          budget--;
+          const r = await getHtml(`https://www.gamagori-kyotei.com/asp/gamagori/kyogi/kyogihtml/js/comment${ymd8(date)}07.js`, false);
+          await save(env, date, p.jcd, src, r.status === 200 ? parseGama(r.text) : [], 0, 'http_' + r.status);
           continue;
         }
         if (src === 'omura') {
