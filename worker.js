@@ -840,6 +840,17 @@ async function appendArticle(env, page, b, source) {
   const r = await env.DB.prepare('INSERT INTO wp_articles (page_id, day_no, kind, title, body, created_at, source) VALUES (?,?,?,?,?,?,?) RETURNING id')
     .bind(page.id, day, kind, title, body, now(), source).first();
   if (secrets.length) await env.DB.batch(secrets.map((x, i) => env.DB.prepare('INSERT INTO wp_secrets (article_id, idx, text) VALUES (?, ?, ?)').bind(r.id, i + 1, x)));
+  // 2026-12-11（ボンバイエ）：レース結果の解説（kind=result）を同じ日・同じレースで送り直したら、前の解説は自動で「出さない」にする（管理画面の「出す」で戻せる）
+  if (kind === 'result' && title) {
+    const rn = (s) => { const m = /([0-9０-９]{1,2})\s*[RＲ]/.exec(s || ''); return m ? Number(m[1].replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))) : null; };
+    const no = rn(title);
+    const olds = (await env.DB.prepare("SELECT id, title FROM wp_articles WHERE page_id = ? AND day_no = ? AND kind = 'result' AND id != ? AND COALESCE(hidden, 0) = 0").bind(page.id, day, r.id).all()).results
+      .filter((a) => (no != null ? rn(a.title) === no : a.title === title));
+    if (olds.length) {
+      await env.DB.batch(olds.map((a) => env.DB.prepare('UPDATE wp_articles SET hidden = 1 WHERE id = ?').bind(a.id)));
+      await adminLog(env, 'article_hide_auto', page.id, { article: r.id, hidden: olds.map((a) => a.id) });
+    }
+  }
   await adminLog(env, 'article_add', page.id, { article: r.id, secrets: secrets.length, source });
   return { ok: true, id: r.id, secrets: secrets.length };
 }
