@@ -1,4 +1,4 @@
-// ホワイトペーパー keirin-fetch.js 第16版（2026-12-11）  ※第16版：レース後コメントを前の日のレースの結果のページからも読む（形を試して覚える）  ※第15版（2026-12-11）  ※第15版：レース後コメントが今日のレースで取れなければ、前の日に走ったレースで聞き直す  ※第14版（2026-12-11）  ※第14版：結果の生データに決まり手が入っていなければ10分ごとに取り直す（確定直後は results が空のことがある）  ※第13版（2026-12-10）  ※第13版：結果の生データを切らずに入れる（前は4000字で切れて JSON が壊れていた）、直近7日の壊れた分を取り直す  ※第11版（2026-12-09）  ※第11版：出走表の生データを200000字まで・record を先頭に（20000字で切れて競走得点が読めない選手がいた）。当日以降の出走表を1回取り直す  ※第10版：取得の失敗の記録は2時間で消す・管理画面には直近2時間だけ。競走得点のありかの調べは止めた  ※旧：第9版（2026-12-09）  ※第9版：出走表に records（選手ごとの成績。競走得点はここにあるとみる）も頼み、選手ごとに生データへ入れる。調べの不具合（空の配列で止まる）を直し、records の中身の項目名を記録  ※第8版：競走得点のありかを探す一時の調べ（scoreProbe）  ※第7版：出走表の生データを 20000 字まで保存  ※第6版：払戻・着順の読み方を関数に分けた（過去結果 hist.js と共用。動きは同じ）  ※第5版：締切前のオッズ（60・30・10・3分前の4回。3連単・3連複・2車単・2車複・ワイド）  ※第4版：払戻に2車複（quinella）・ワイド（quinellaPlace）を追加（項目名は Brain の WT_RESULT_FIELDS と同じ）  ※第3版：選手コメント（前検日・レース後）の取得  ※第2版：開催コード探しの失敗を記録、今すぐ取得では1時間の待ちを飛ばす、対象の開催を状況に出す
+// ホワイトペーパー keirin-fetch.js 第15版（2026-12-11）  ※第15版：レース後コメントが今日のレースで取れなければ、前の日に走ったレースで聞き直す  ※第14版（2026-12-11）  ※第14版：結果の生データに決まり手が入っていなければ10分ごとに取り直す（確定直後は results が空のことがある）  ※第13版（2026-12-10）  ※第13版：結果の生データを切らずに入れる（前は4000字で切れて JSON が壊れていた）、直近7日の壊れた分を取り直す  ※第11版（2026-12-09）  ※第11版：出走表の生データを200000字まで・record を先頭に（20000字で切れて競走得点が読めない選手がいた）。当日以降の出走表を1回取り直す  ※第10版：取得の失敗の記録は2時間で消す・管理画面には直近2時間だけ。競走得点のありかの調べは止めた  ※旧：第9版（2026-12-09）  ※第9版：出走表に records（選手ごとの成績。競走得点はここにあるとみる）も頼み、選手ごとに生データへ入れる。調べの不具合（空の配列で止まる）を直し、records の中身の項目名を記録  ※第8版：競走得点のありかを探す一時の調べ（scoreProbe）  ※第7版：出走表の生データを 20000 字まで保存  ※第6版：払戻・着順の読み方を関数に分けた（過去結果 hist.js と共用。動きは同じ）  ※第5版：締切前のオッズ（60・30・10・3分前の4回。3連単・3連複・2車単・2車複・ワイド）  ※第4版：払戻に2車複（quinella）・ワイド（quinellaPlace）を追加（項目名は Brain の WT_RESULT_FIELDS と同じ）  ※第3版：選手コメント（前検日・レース後）の取得  ※第2版：開催コード探しの失敗を記録、今すぐ取得では1時間の待ちを飛ばす、対象の開催を状況に出す
 // 競輪の取得（WinTicket）。対象は開催ページのある開催だけ。AI は使わない。取り方は BattleBank と同じ（Worker は東京配置）。
 //   ・開催の JSON（cups/{開催コード}）：日程（schedules）とレース一覧（races）→ keirin_races。1開催1時間に1回
 //   ・出走表（fields=race,entries,players）と並び予想（fields=linePrediction）：当日・翌日のレース。発走前に2時間ごと取り直す
@@ -366,48 +366,6 @@ async function refreshComments(env, budget) {
         if (!items.length) {
           const marks = ['InterviewQA', 'Text___Text', 'Bib___Wrapper', '__NEXT_DATA__', 'interview'].map((k) => k + ':' + (h.text.split(k).length - 1)).join(' ');
           await env.DB.prepare('INSERT INTO keirin_fetch_log (at, url, status, error) VALUES (?, ?, ?, ?)').bind(now(), `inspection ${r.venue_id} ${r.race_date} ${r.race_no}R`, 200, ('no_items len=' + h.text.length + ' ' + marks).slice(0, 200)).run();
-        }
-      }
-    }
-    // 2026-12-11：レース後コメントは、前の日のレースの「結果」のタブ（レース後コメント）のページからも読む（ボンバイエが WinTicket で確認した場所）。
-    //   ページのアドレスは確かめられていないので、いくつかの形を試し、読めた形を覚える（wp_settings の wt_after_url）。読めなかったときは取得の記録に印を残す
-    if (kind === 'after' && budget.n >= 2) {
-      const prevs = (await env.DB.prepare(`SELECT DISTINCT r.* FROM keirin_entries e JOIN keirin_races r ON r.race_date = e.race_date AND r.venue_id = e.venue_id AND r.race_no = e.race_no
-          WHERE e.venue_id = ? AND e.race_date = ? AND r.cup_code = ? AND e.player_id IN (${entries.map(() => '?').join(',') || "''"})`)
-        .bind(r.venue_id, addDays(r.race_date, -1), r.cup_code, ...entries.map((x) => x.player_id || '')).all()).results;
-      const known = await env.DB.prepare("SELECT value FROM wp_settings WHERE name = 'wt_after_url'").first().catch(() => null);
-      const PAT = ['result_interview', 'raceresult', 'interview', 'race_interview', 'result'];
-      const urlOf = (pat, pv) => pat === 'raceresult' ? `${WEB}/${pv.venue_id}/raceresult/${pv.cup_code}/${pv.day_no}/${pv.race_no}`
-        : `${WEB}/${pv.venue_id}/racecard/${pv.cup_code}/${pv.day_no}/${pv.race_no}?type=${pat}`;
-      for (const pv of prevs.slice(0, 3)) {
-        if (budget.n < 2) break;
-        const pents = (await env.DB.prepare('SELECT car_no, player_id, name FROM keirin_entries WHERE race_date = ? AND venue_id = ? AND race_no = ?').bind(pv.race_date, pv.venue_id, pv.race_no).all()).results;
-        const pats = known && known.value ? [known.value] : PAT;
-        for (const pat of pats) {
-          if (budget.n < 1) break;
-          const h = await getText(env, urlOf(pat, pv), budget);
-          if (!h.ok) continue;
-          const items = parseInspectionHtml(h.text);
-          if (!items.length) {
-            if (!known) await env.DB.prepare('INSERT INTO keirin_fetch_log (at, url, status, error) VALUES (?, ?, ?, ?)').bind(now(), `after-probe ${pat} ${pv.venue_id} ${pv.race_date} ${pv.race_no}R`, 200, ('no_items len=' + h.text.length + ' QA:' + (h.text.split('InterviewQA').length - 1) + ' コメント:' + (h.text.split('レース後コメント').length - 1)).slice(0, 200)).run();
-            continue;
-          }
-          // 前検日コメントのページが返っていないか（同じ答えなら、その形は使わない）
-          const insp = (await env.DB.prepare("SELECT threads_json FROM keirin_comments WHERE venue_id = ? AND kind = 'inspection' AND race_date = ? AND race_no = ?").bind(pv.venue_id, pv.race_date, pv.race_no).all()).results.map((x) => x.threads_json || '');
-          const same = items.filter((it) => it.threads.some((th) => th.answer && insp.some((j) => j.includes(th.answer.slice(0, 30))))).length;
-          if (same * 2 >= items.length) {
-            if (!known) await env.DB.prepare('INSERT INTO keirin_fetch_log (at, url, status, error) VALUES (?, ?, ?, ?)').bind(now(), `after-probe ${pat} ${pv.venue_id} ${pv.race_date} ${pv.race_no}R`, 200, `inspection_same ${same}/${items.length}`).run();
-            continue;
-          }
-          if (!known) await env.DB.prepare("INSERT OR REPLACE INTO wp_settings (name, value) VALUES ('wt_after_url', ?)").bind(pat).run();
-          for (const it of items) {
-            let pe = it.car ? pents.find((x) => x.car_no === it.car) : null;
-            if (!pe && it.name) pe = pents.find((x) => x.name && (x.name === it.name || it.name.includes(x.name) || x.name.includes(it.name)));
-            const e = pe && pe.player_id ? entries.find((x) => x.player_id === pe.player_id) : null;
-            if (e && !got.has(e.car_no)) got.set(e.car_no, { head: pv.day_no === 1 ? '初日' : pv.day_no + '日目', threads: it.threads });
-          }
-          src = 'html';
-          break;
         }
       }
     }
