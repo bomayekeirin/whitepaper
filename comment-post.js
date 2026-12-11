@@ -1,4 +1,4 @@
-// ホワイトペーパー comment-post.js 第5版（2026-12-10）  ※第5版：競輪の2日目以降でレース後コメントが無い選手は前検日コメントで埋め、取れたら置き換える  ※第4版（2026-12-10）  ※第4版：コメントが取れたらすぐ記事に（90分前を待たない）、今日と明日の分  ※第3版（2026-12-09）  ※第3版：見出しを「1R 前検日選手コメント」（競輪の初日）と「1R 選手コメント」（それ以外）に  ※第2版：競輪の初日の見出しを「1R 前検日コメント」に
+// ホワイトペーパー comment-post.js 第6版（2026-12-11）  ※第6版：レース後コメントが無い選手は「レース後コメントはありません」（前検日コメントで埋めるのはやめた）  ※第5版（2026-12-10）  ※第5版：競輪の2日目以降でレース後コメントが無い選手は前検日コメントで埋め、取れたら置き換える  ※第4版（2026-12-10）  ※第4版：コメントが取れたらすぐ記事に（90分前を待たない）、今日と明日の分  ※第3版（2026-12-09）  ※第3版：見出しを「1R 前検日選手コメント」（競輪の初日）と「1R 選手コメント」（それ以外）に  ※第2版：競輪の初日の見出しを「1R 前検日コメント」に
 // 選手コメントを開催ページにそのまま載せる（2026-12-08 ボンバイエ決定：要約しない。コメントはリトルを動かさない）。AI は使わない。
 //   レースごとに1本の記事（kind=comment、見出し「1R 選手コメント」）。発走（ボートは締切予定）の90分前に、その時点で取れているコメントで作る。
 //   競輪は全員そろえば90分前を待たずに作る。作った後に届いたコメントは、発走までその記事の下に1行ずつ加筆する（加筆のみ）。
@@ -34,17 +34,19 @@ async function gather(env, page, date) {
         const text = textOf(c.threads_json);
         return text ? { key: `${c.car_no}:${c.kind}`, car: c.car_no, text: `${c.car_no} ${c.name || ''}${c.head ? '（' + c.head + '）' : ''}　${text}` } : null;
       }).filter(Boolean);
+      const fbOld = new Map();
       const fb = new Map();      // 車番 → 前検日コメントの行（置き換えに使うので、レース後が取れた後も作る）
       if (r.day_no > 1) {
         for (const e of es) {
-          const c = insp.find((x) => x.player_id === e.player_id);
-          const text = c ? textOf(c.threads_json) : '';
-          if (text) fb.set(e.car_no, `${e.car_no} ${e.name || ''}（前検日）　${text}`);
+          // 2026-12-11（ボンバイエ指示）：前検日コメントで埋めるのはやめ、WinTicket と同じく「レース後コメントはありません」。取れたら置き換える
+          fb.set(e.car_no, `${e.car_no} ${e.name || ''}　レース後コメントはありません`);
+          const c = insp.find((x) => x.player_id === e.player_id), it = c ? textOf(c.threads_json) : '';
+          if (it) fbOld.set(e.car_no, `${e.car_no} ${e.name || ''}（前検日）　${it}`);      // 12/10〜12/11 に前検日コメントで埋めた行も置き換えられるように
         }
         for (const [car, text] of fb) if (!items.some((x) => x.car === car)) items.push({ key: `${car}:fb`, car, text });
         items.sort((a, b) => a.car - b.car);
       }
-      return { race_no: r.race_no, ts: r.ts, items, want, fb, label: r.day_no === 1 ? '前検日' : '前日のレース後' };
+      return { race_no: r.race_no, ts: r.ts, items, want, fb, fbOld, label: r.day_no === 1 ? '前検日' : '前日のレース後' };
     });
   }
   const races = (await env.DB.prepare("SELECT race_no, deadline FROM boat_races WHERE race_date = ? AND jcd = ? AND status != 'cancelled' AND deadline IS NOT NULL ORDER BY race_no").bind(date, page.venue_code).all()).results;
@@ -97,9 +99,10 @@ export async function commentPostTick(env) {
       // 第5版：前検日コメントで埋めていた選手のレース後コメントが取れたら、その行を置き換える（本文か加筆の行）
       const swap = r.items.filter((x) => /:after$/.test(x.key) && !done.includes(x.key) && done.includes(`${x.car}:fb`) && r.fb && r.fb.has(x.car));
       for (const x of swap) {
-        const old = r.fb.get(x.car);
-        stmts.push(env.DB.prepare("UPDATE wp_articles SET body = REPLACE(body, ?, ?) WHERE id = ?").bind('＞' + old, '＞' + x.text, p.article_id));
-        stmts.push(env.DB.prepare('UPDATE wp_article_lines SET text = ? WHERE article_id = ? AND text = ?').bind(x.text, p.article_id, old));
+        for (const old of [r.fb.get(x.car), r.fbOld && r.fbOld.get(x.car)].filter(Boolean)) {
+          stmts.push(env.DB.prepare("UPDATE wp_articles SET body = REPLACE(body, ?, ?) WHERE id = ?").bind('＞' + old, '＞' + x.text, p.article_id));
+          stmts.push(env.DB.prepare('UPDATE wp_article_lines SET text = ? WHERE article_id = ? AND text = ?').bind(x.text, p.article_id, old));
+        }
         done = done.filter((k) => k !== `${x.car}:fb`).concat(x.key);
       }
       const fresh = r.items.filter((x) => !done.includes(x.key) && !(/:fb$/.test(x.key) && done.includes(`${x.car}:after`)));

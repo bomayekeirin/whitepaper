@@ -1,4 +1,4 @@
-// ホワイトペーパー keirin-fetch.js 第14版（2026-12-11）  ※第14版：結果の生データに決まり手が入っていなければ10分ごとに取り直す（確定直後は results が空のことがある）  ※第13版（2026-12-10）  ※第13版：結果の生データを切らずに入れる（前は4000字で切れて JSON が壊れていた）、直近7日の壊れた分を取り直す  ※第11版（2026-12-09）  ※第11版：出走表の生データを200000字まで・record を先頭に（20000字で切れて競走得点が読めない選手がいた）。当日以降の出走表を1回取り直す  ※第10版：取得の失敗の記録は2時間で消す・管理画面には直近2時間だけ。競走得点のありかの調べは止めた  ※旧：第9版（2026-12-09）  ※第9版：出走表に records（選手ごとの成績。競走得点はここにあるとみる）も頼み、選手ごとに生データへ入れる。調べの不具合（空の配列で止まる）を直し、records の中身の項目名を記録  ※第8版：競走得点のありかを探す一時の調べ（scoreProbe）  ※第7版：出走表の生データを 20000 字まで保存  ※第6版：払戻・着順の読み方を関数に分けた（過去結果 hist.js と共用。動きは同じ）  ※第5版：締切前のオッズ（60・30・10・3分前の4回。3連単・3連複・2車単・2車複・ワイド）  ※第4版：払戻に2車複（quinella）・ワイド（quinellaPlace）を追加（項目名は Brain の WT_RESULT_FIELDS と同じ）  ※第3版：選手コメント（前検日・レース後）の取得  ※第2版：開催コード探しの失敗を記録、今すぐ取得では1時間の待ちを飛ばす、対象の開催を状況に出す
+// ホワイトペーパー keirin-fetch.js 第15版（2026-12-11）  ※第15版：レース後コメントが今日のレースで取れなければ、前の日に走ったレースで聞き直す  ※第14版（2026-12-11）  ※第14版：結果の生データに決まり手が入っていなければ10分ごとに取り直す（確定直後は results が空のことがある）  ※第13版（2026-12-10）  ※第13版：結果の生データを切らずに入れる（前は4000字で切れて JSON が壊れていた）、直近7日の壊れた分を取り直す  ※第11版（2026-12-09）  ※第11版：出走表の生データを200000字まで・record を先頭に（20000字で切れて競走得点が読めない選手がいた）。当日以降の出走表を1回取り直す  ※第10版：取得の失敗の記録は2時間で消す・管理画面には直近2時間だけ。競走得点のありかの調べは止めた  ※旧：第9版（2026-12-09）  ※第9版：出走表に records（選手ごとの成績。競走得点はここにあるとみる）も頼み、選手ごとに生データへ入れる。調べの不具合（空の配列で止まる）を直し、records の中身の項目名を記録  ※第8版：競走得点のありかを探す一時の調べ（scoreProbe）  ※第7版：出走表の生データを 20000 字まで保存  ※第6版：払戻・着順の読み方を関数に分けた（過去結果 hist.js と共用。動きは同じ）  ※第5版：締切前のオッズ（60・30・10・3分前の4回。3連単・3連複・2車単・2車複・ワイド）  ※第4版：払戻に2車複（quinella）・ワイド（quinellaPlace）を追加（項目名は Brain の WT_RESULT_FIELDS と同じ）  ※第3版：選手コメント（前検日・レース後）の取得  ※第2版：開催コード探しの失敗を記録、今すぐ取得では1時間の待ちを飛ばす、対象の開催を状況に出す
 // 競輪の取得（WinTicket）。対象は開催ページのある開催だけ。AI は使わない。取り方は BattleBank と同じ（Worker は東京配置）。
 //   ・開催の JSON（cups/{開催コード}）：日程（schedules）とレース一覧（races）→ keirin_races。1開催1時間に1回
 //   ・出走表（fields=race,entries,players）と並び予想（fields=linePrediction）：当日・翌日のレース。発走前に2時間ごと取り直す
@@ -374,7 +374,17 @@ async function refreshComments(env, budget) {
     for (const e of entries) {
       if (got.has(e.car_no) || !e.player_id) continue;
       if (budget.n < 1) break;
-      const iv = await interviewsOf(env, r, e.player_id, type, budget);
+      let iv = await interviewsOf(env, r, e.player_id, type, budget);
+      // 2026-12-11（ボンバイエが WinTicket で確認）：F2 などは、レース後コメントが今日のレースではなく、前の日に走ったレースの「結果」のタブ（レース後コメント）にだけ出る。
+      //   今日のレースで取れなければ、同じ開催の前の日にその選手が走ったレースで聞き直す
+      if (kind === 'after' && !(iv && iv.threads.length) && budget.n >= 1) {
+        const pv = await env.DB.prepare('SELECT r.* FROM keirin_entries e JOIN keirin_races r ON r.race_date = e.race_date AND r.venue_id = e.venue_id AND r.race_no = e.race_no WHERE e.venue_id = ? AND e.player_id = ? AND e.race_date < ? AND r.cup_code = ? ORDER BY e.race_date DESC LIMIT 1')
+          .bind(r.venue_id, e.player_id, r.race_date, r.cup_code).first();
+        if (pv) {
+          const iv2 = await interviewsOf(env, pv, e.player_id, 2, budget);
+          if (iv2 && iv2.threads.length) { iv = iv2; if (!iv.head) iv.head = (pv.day_no === 1 ? '初日' : pv.day_no + '日目'); }
+        }
+      }
       if (iv && iv.threads.length) { got.set(e.car_no, iv); if (!src || src === 'html') src = src ? 'html+api' : 'api'; }
     }
     const stmts = [];
