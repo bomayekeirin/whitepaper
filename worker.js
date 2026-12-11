@@ -34,6 +34,7 @@ import { POSTS_SCHEMA, savePosts, adminPosts, adminPostAction, littlePosts, prun
 import { HIST_SCHEMA, HIST_TABLES, histTick, histStatus, histRetrySkips, importCsvRows, littleHistory, littleHistorySummary } from './hist.js';
 import { rehabTick, rehabStatus } from './rehab.js';
 import { liveNow, KEIRIN_LIVE, BOAT_LIVE } from './live.js';
+import { TERMS_HTML, PRIVACY_HTML } from './legal.js';
 import { BETS_SCHEMA, addBets, settleTick, listBets, betStats, betSummary } from './bets.js';
 import { SELECT_SCHEMA, selectTick, selectStatus, previewCandidates, cleanKeirinName } from './select.js';
 
@@ -57,8 +58,9 @@ const HOME = '<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><meta n
   + '<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Mono:wght@300&display=swap" rel="stylesheet">'
   + '<style>html,body{margin:0;height:100%;background:#fff}body{display:flex;align-items:center;justify-content:center}'
   + '.logo{font-family:"Noto Sans Mono",monospace;font-weight:300;font-size:18px;color:#000;white-space:nowrap;line-height:1}'
-  + '.logo i{display:inline-block;width:.47em;height:.88em;margin-left:.16em;background:#000;vertical-align:baseline}</style></head>'
-  + '<body><div class="logo">White Paper<i></i></div></body></html>';
+  + '.logo i{display:inline-block;width:.47em;height:.88em;margin-left:.16em;background:#000;vertical-align:baseline}'
+  + '.legal{position:fixed;left:0;right:0;bottom:14px;text-align:center;font-family:-apple-system,"Hiragino Sans",sans-serif;font-size:10px;letter-spacing:.04em}.legal a{color:#bbb;text-decoration:none;margin:0 8px}</style></head>'
+  + '<body><div class="logo">White Paper<i></i></div><div class="legal"><a href="/terms">利用規約</a><a href="/privacy">プライバシーポリシー</a></div></body></html>';
 
 // 2026-12-10（ボンバイエ指示）：漂う場の名前を押すと、その開催のページへ。ホームのロゴの文字を押すと、今日公開中の開催の場の名前（「唐津」など）だけが、不規則な間でぽこっと出てきて、ゆっくりばらばらに漂う。もう一度押すと消えて、また出直す
 async function homePage(env) {
@@ -396,6 +398,9 @@ async function route(request, env, url, ctx) {
   if (path === '/robots.txt') return new Response('User-agent: Twitterbot\nAllow: /p/\nAllow: /og/\nDisallow: /\n\nUser-agent: *\nDisallow: /\n', { headers: { 'Content-Type': 'text/plain' } });
   // ホームを含め、それ以外は何もない白いページ
   if (path === '/') return homePage(env);
+  // 2026-12-11：利用規約・プライバシーポリシー（legal.js。ホームの下から小さく）
+  if (path === '/terms') return html(TERMS_HTML);
+  if (path === '/privacy') return html(PRIVACY_HTML);
   return blank(404);
 }
 
