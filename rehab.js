@@ -1,4 +1,5 @@
-// ホワイトペーパー rehab.js 第1版（2026-12-10）
+// ホワイトペーパー rehab.js 第2版（2026-12-11）  ※第2版：買い目の下に「15倍以下切る」
+// （第1版 2026-12-10）
 // リハブ（rehab-keirin.site）のハウス「ホワイトペーパー」へ、競輪の買い目を送る（2026-12-10 ボンバイエ指示）
 //   送り先：POST https://rehab-keirin.site/api/hook/post（Authorization: Bearer rhk_…。トークンは Worker の秘密の値 REHAB_HOOK_TOKEN。コードにもデータベースにも置かない）
 //   本文：「佐世保7」の次の行から買い目を1行ずつ（3連単 1-2-3／3連複 1=2=3／2車単 1-2／2車複 1=2／ワイド 2≡35）。単勝・複勝・見送りは送らない
@@ -10,6 +11,9 @@ import { formatBets } from './betfmt.js';
 
 const URL_POST = 'https://rehab-keirin.site/api/hook/post';
 const LEAD = 17 * 60;
+// 2026-12-11（ボンバイエ決定・基本のきまり）：買い目の下に「15倍以下切る」を付ける。リハブが買い目カードにする時点（締切の15分前）のオッズで、15倍以下の組をカードから外す
+//   リハブの読み方（bet-parse.js 第6版のオッズフィルター）と、予約した投稿を出すとき（postSchedule → finalizeRaces）にその時点のオッズで当てることを、参照用の写しで確かめた
+const ODDS_CUT = '15倍以下切る';
 const now = () => Math.floor(Date.now() / 1000);
 const jstDate = (ts = now()) => new Date((ts + 9 * 3600) * 1000).toISOString().slice(0, 10);
 
@@ -75,7 +79,7 @@ export async function rehabTick(env) {
         await env.DB.prepare('INSERT OR REPLACE INTO wp_rehab (event_id, page_id, race_date, race_no, venue, text, status, tries, sent_at) VALUES (?,?,?,?,?,?,?,0,?)').bind(eid, r.page_id, r.race_date, r.race_no, venue, null, 'empty', t).run();
         continue;
       }
-      text = `${venue}${r.race_no}\n${lines.join('\n')}`.slice(0, 500);
+      text = `${venue}${r.race_no}\n${lines.join('\n')}\n${ODDS_CUT}`.slice(0, 500);
     }
     n++;
     let status = 'retry', code = null, kind = null, retry = 60;
