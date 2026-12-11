@@ -1,4 +1,4 @@
-// ホワイトペーパー keirin-fetch.js 第13版（2026-12-10）  ※第13版：結果の生データを切らずに入れる（前は4000字で切れて JSON が壊れていた）、直近7日の壊れた分を取り直す  ※第11版（2026-12-09）  ※第11版：出走表の生データを200000字まで・record を先頭に（20000字で切れて競走得点が読めない選手がいた）。当日以降の出走表を1回取り直す  ※第10版：取得の失敗の記録は2時間で消す・管理画面には直近2時間だけ。競走得点のありかの調べは止めた  ※旧：第9版（2026-12-09）  ※第9版：出走表に records（選手ごとの成績。競走得点はここにあるとみる）も頼み、選手ごとに生データへ入れる。調べの不具合（空の配列で止まる）を直し、records の中身の項目名を記録  ※第8版：競走得点のありかを探す一時の調べ（scoreProbe）  ※第7版：出走表の生データを 20000 字まで保存  ※第6版：払戻・着順の読み方を関数に分けた（過去結果 hist.js と共用。動きは同じ）  ※第5版：締切前のオッズ（60・30・10・3分前の4回。3連単・3連複・2車単・2車複・ワイド）  ※第4版：払戻に2車複（quinella）・ワイド（quinellaPlace）を追加（項目名は Brain の WT_RESULT_FIELDS と同じ）  ※第3版：選手コメント（前検日・レース後）の取得  ※第2版：開催コード探しの失敗を記録、今すぐ取得では1時間の待ちを飛ばす、対象の開催を状況に出す
+// ホワイトペーパー keirin-fetch.js 第14版（2026-12-11）  ※第14版：結果の生データに決まり手が入っていなければ10分ごとに取り直す（確定直後は results が空のことがある）  ※第13版（2026-12-10）  ※第13版：結果の生データを切らずに入れる（前は4000字で切れて JSON が壊れていた）、直近7日の壊れた分を取り直す  ※第11版（2026-12-09）  ※第11版：出走表の生データを200000字まで・record を先頭に（20000字で切れて競走得点が読めない選手がいた）。当日以降の出走表を1回取り直す  ※第10版：取得の失敗の記録は2時間で消す・管理画面には直近2時間だけ。競走得点のありかの調べは止めた  ※旧：第9版（2026-12-09）  ※第9版：出走表に records（選手ごとの成績。競走得点はここにあるとみる）も頼み、選手ごとに生データへ入れる。調べの不具合（空の配列で止まる）を直し、records の中身の項目名を記録  ※第8版：競走得点のありかを探す一時の調べ（scoreProbe）  ※第7版：出走表の生データを 20000 字まで保存  ※第6版：払戻・着順の読み方を関数に分けた（過去結果 hist.js と共用。動きは同じ）  ※第5版：締切前のオッズ（60・30・10・3分前の4回。3連単・3連複・2車単・2車複・ワイド）  ※第4版：払戻に2車複（quinella）・ワイド（quinellaPlace）を追加（項目名は Brain の WT_RESULT_FIELDS と同じ）  ※第3版：選手コメント（前検日・レース後）の取得  ※第2版：開催コード探しの失敗を記録、今すぐ取得では1時間の待ちを飛ばす、対象の開催を状況に出す
 // 競輪の取得（WinTicket）。対象は開催ページのある開催だけ。AI は使わない。取り方は BattleBank と同じ（Worker は東京配置）。
 //   ・開催の JSON（cups/{開催コード}）：日程（schedules）とレース一覧（races）→ keirin_races。1開催1時間に1回
 //   ・出走表（fields=race,entries,players）と並び予想（fields=linePrediction）：当日・翌日のレース。発走前に2時間ごと取り直す
@@ -242,7 +242,7 @@ async function refreshResults(env, budget) {
   ).bind(addDays(jstDate(t), -3), t, t - 60).all()).results;
   for (const r of due) {
     if (budget.n < 1) break;
-    const fields = ['race', 'entries', 'results', ...Object.keys(BET_FIELD).flatMap((b) => [b, b + 'WinningOddsIds'])].join(',');
+    const fields = ['race', 'entries', 'players', 'results', ...Object.keys(BET_FIELD).flatMap((b) => [b, b + 'WinningOddsIds'])].join(',');
     const g = await getJson(env, raceUrl(r, fields), budget);
     const tries = (r.result_tries || 0) + 1;
     const wait = RESULT_RETRY[Math.min(tries - 1, RESULT_RETRY.length - 1)];
@@ -268,14 +268,18 @@ async function refreshResults(env, budget) {
   if (budget.n < 1) return;
   const bad = (await env.DB.prepare(
     `SELECT r.* FROM keirin_results x JOIN keirin_races r ON r.race_date = x.race_date AND r.venue_id = x.venue_id AND r.race_no = x.race_no
-      WHERE x.status = 'settled' AND x.race_date >= ? AND (x.raw_results IS NULL OR json_valid(x.raw_results) = 0) LIMIT 4`
-  ).bind(addDays(jstDate(t), -7)).all()).results;
+      WHERE x.status = 'settled' AND x.race_date >= ? AND x.fetched_at < ?
+        AND (x.raw_results IS NULL OR json_valid(x.raw_results) = 0 OR x.raw_results NOT LIKE '%"factor"%')
+      ORDER BY x.fetched_at LIMIT 4`
+  ).bind(addDays(jstDate(t), -7), t - 600).all()).results;
+  // 2026-12-11：直した後も空のままだった（リトルの報告：高知 12/10 夜・小田原 12/11）。結果が確定した直後は、WinTicket の results（決まり手など）がまだ空のことがある。
+  //   決まり手（factor）が入っていない結果は、10分ごとに取り直す（7日まで）
   for (const r of bad) {
     if (budget.n < 1) break;
-    const g = await getJson(env, raceUrl(r, 'race,results'), budget);
-    if (!g.ok || !g.j) continue;
-    await env.DB.prepare('UPDATE keirin_results SET raw_results = ? WHERE race_date = ? AND venue_id = ? AND race_no = ?')
-      .bind(JSON.stringify(g.j.results || []), r.race_date, r.venue_id, r.race_no).run();
+    const g = await getJson(env, raceUrl(r, 'race,entries,players,results'), budget);
+    const res = g.ok && g.j && Array.isArray(g.j.results) ? g.j.results : null;
+    await env.DB.prepare(`UPDATE keirin_results SET ${res && res.length ? 'raw_results = ?, ' : ''}fetched_at = ? WHERE race_date = ? AND venue_id = ? AND race_no = ?`)
+      .bind(...(res && res.length ? [JSON.stringify(res)] : []), t, r.race_date, r.venue_id, r.race_no).run();
   }
 }
 
@@ -452,7 +456,8 @@ export async function keirinStatus(env) {
   const cups = (await env.DB.prepare('SELECT cup_code, venue_id, name, start_date, end_date, fetched_at FROM keirin_cups WHERE end_date >= ? ORDER BY start_date').bind(addDays(today, -2)).all()).results;
   const races = (await env.DB.prepare(
     `SELECT r.race_date, r.venue_id, COUNT(*) AS races, SUM(CASE WHEN r.card_at IS NOT NULL THEN 1 ELSE 0 END) AS cards,
-       SUM(CASE WHEN x.race_date IS NOT NULL THEN 1 ELSE 0 END) AS results
+       SUM(CASE WHEN x.race_date IS NOT NULL THEN 1 ELSE 0 END) AS results,
+       SUM(CASE WHEN x.raw_results LIKE '%"factor"%' THEN 1 ELSE 0 END) AS factors
      FROM keirin_races r LEFT JOIN keirin_results x ON x.race_date = r.race_date AND x.venue_id = r.venue_id AND x.race_no = r.race_no
      WHERE r.race_date >= ? GROUP BY r.race_date, r.venue_id ORDER BY r.race_date, r.venue_id`
   ).bind(addDays(today, -2)).all()).results;
