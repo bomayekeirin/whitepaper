@@ -175,15 +175,16 @@ function home() {
     var draw = function () {
       var n = nowS(), today = todayOf(n);
       j.pages.forEach(function (p) { p._s = pstate(p, n, today); });
-      var groups = ['morning', 'day', 'nighter', 'midnight'].map(function (slot, i) {
-        var list = j.pages.filter(function (p) { return p.slot === slot; });
+      // 2026-12-11：終わった開催は時間帯の区切りから外して、いちばん下の「終了」にまとめる（ボンバイエ指摘：小田原がモーニングの区切りに残って上の方にいた）
+      var groups = ['morning', 'day', 'nighter', 'midnight', 'ended'].map(function (slot, i) {
+        var list = j.pages.filter(function (p) { return slot === 'ended' ? p._s.k === 3 : (p.slot === slot && p._s.k !== 3); });
         list.sort(function (a, b) { return prank(a._s, b._s) || (a.first_post || '99:99').padStart(5, '0').localeCompare((b.first_post || '99:99').padStart(5, '0')) || a.start_date.localeCompare(b.start_date); });
         return { slot: slot, i: i, list: list, head: list.length ? list[0]._s : null };
       }).filter(function (g) { return g.list.length; });
-      groups.sort(function (a, b) { return prank(a.head, b.head) || a.i - b.i; });
+      groups.sort(function (a, b) { return (a.slot === 'ended') - (b.slot === 'ended') || prank(a.head, b.head) || a.i - b.i; });
       box.innerHTML = '';
       groups.forEach(function (g) {
-        var h = document.createElement('div'); h.className = 'band'; h.textContent = SLOT[g.slot]; box.appendChild(h);
+        var h = document.createElement('div'); h.className = 'band'; h.textContent = g.slot === 'ended' ? '終了' : SLOT[g.slot]; box.appendChild(h);
         g.list.forEach(function (p) {
           var d = document.createElement('div'); d.className = 'item' + (p._s.k === 3 ? ' ended' : '');
           d.innerHTML = '<div class="t"><span class="sp ' + p.sport + '">' + (p.sport === 'boat' ? 'ボート' : '競輪') + '</span><span class="tag ' + p.status + '">' + STATUS[p.status] + '</span>' + (p.free ? '<span class="tag free">無料</span>' : '') + (p.origin === 'auto' ? '<span class="tag auto">自動</span>' : '') + E(p.venue_full) + ' ' + E(p.meeting_name) + (p.grade ? ' ' + E(p.grade) : '') + '</div>' +
