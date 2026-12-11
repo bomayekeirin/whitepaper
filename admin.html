@@ -15,6 +15,7 @@ body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto
 html,body{max-width:100%;overflow-x:clip}
 body{overflow-wrap:anywhere}
 /* 一覧の状態 */
+.tsi{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;margin-right:6px;vertical-align:-4px}.tsi svg{width:18px;height:18px}
 .st-run{color:#1a8a3c;font-weight:600}
 .st-end{color:#444;font-weight:600}
 header{background:#111;color:#fff;padding:7px 14px;font-size:14px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center}
@@ -133,6 +134,13 @@ function copyBlock(parent, label, text) {
   if (text) parent.appendChild(copyBtn(text));
 }
 
+// 時間帯のアイコン（Brain の app.html の timeSlotIcons と同じ絵。2026-12-11 ボンバイエ指示）
+var SLOT_ICON = {
+  morning: '<svg viewBox="0 0 24 24" fill="none"><defs><clipPath id="hz"><rect x="0" y="0" width="24" height="16"/></clipPath></defs><g clip-path="url(#hz)"><circle cx="12" cy="16" r="7" fill="#FFB300"/></g><path d="M12 2v3M4.22 6.22l2.12 2.12M19.78 6.22l-2.12 2.12M2 14h3M19 14h3" stroke="#FFB300" stroke-width="2" stroke-linecap="round"/><path d="M3 20h18" stroke="#FFB300" stroke-width="2" stroke-linecap="round"/></svg>',
+  day: '<svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="4" fill="#F4792A"/><path d="M12 2v2M12 20v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M2 12h2M20 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" stroke="#F4792A" stroke-width="2" stroke-linecap="round"/></svg>',
+  nighter: '<svg viewBox="0 0 24 24" fill="none"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z" fill="#8BB8E8"/></svg>',
+  midnight: '<svg viewBox="0 0 24 24" fill="none"><path d="M12 2l1.09 3.36h3.53l-2.86 2.08 1.09 3.36L12 8.72l-2.85 2.08 1.09-3.36-2.86-2.08h3.53L12 2z" fill="#5E35B1"/><path d="M5 10l.65 2h2.1l-1.7 1.24.65 2L5 14.02l-1.7 1.22.65-2-1.7-1.24h2.1L5 10z" fill="#5E35B1"/><path d="M19 15l.52 1.6h1.68l-1.36 1 .52 1.6-1.36-.98-1.36.98.52-1.6-1.36-1h1.68L19 15z" fill="#5E35B1"/></svg>'
+};
 // 一覧の状態（2026-12-10 ボンバイエ指示）：1R 締切前＝「1R まで 0:29」、進行中＝緑「進行中 5/12R」（締切を過ぎたレース数）、全レースの結果が出たら濃い灰色「終了」
 function pstate(p, nowSec, today) {
   if (p.status === 'closed' || today > p.end_date) return { k: 3, html: '<span class="st-end">終了</span>' };
@@ -175,24 +183,16 @@ function home() {
     var draw = function () {
       var n = nowS(), today = todayOf(n);
       j.pages.forEach(function (p) { p._s = pstate(p, n, today); });
-      // 2026-12-11：終わった開催は時間帯の区切りから外して、いちばん下の「終了」にまとめる（ボンバイエ指摘：小田原がモーニングの区切りに残って上の方にいた）
-      var groups = ['morning', 'day', 'nighter', 'midnight', 'ended'].map(function (slot, i) {
-        var list = j.pages.filter(function (p) { return slot === 'ended' ? p._s.k === 3 : (p.slot === slot && p._s.k !== 3); });
-        list.sort(function (a, b) { return prank(a._s, b._s) || (a.first_post || '99:99').padStart(5, '0').localeCompare((b.first_post || '99:99').padStart(5, '0')) || a.start_date.localeCompare(b.start_date); });
-        return { slot: slot, i: i, list: list, head: list.length ? list[0]._s : null };
-      }).filter(function (g) { return g.list.length; });
-      groups.sort(function (a, b) { return (a.slot === 'ended') - (b.slot === 'ended') || prank(a.head, b.head) || a.i - b.i; });
+      // 2026-12-11（ボンバイエ指示）：時間帯の区切りはやめ、競技のバッジの右に時間帯のアイコン（Brain の app.html と同じ絵）。並びは全体で 進行中（進みの早い順）→これから→開催前→終了
+      var list = j.pages.slice().sort(function (a, b) { return prank(a._s, b._s) || (a.first_post || '99:99').padStart(5, '0').localeCompare((b.first_post || '99:99').padStart(5, '0')) || a.start_date.localeCompare(b.start_date); });
       box.innerHTML = '';
-      groups.forEach(function (g) {
-        var h = document.createElement('div'); h.className = 'band'; h.textContent = g.slot === 'ended' ? '終了' : SLOT[g.slot]; box.appendChild(h);
-        g.list.forEach(function (p) {
+      list.forEach(function (p) {
           var d = document.createElement('div'); d.className = 'item' + (p._s.k === 3 ? ' ended' : '');
-          d.innerHTML = '<div class="t"><span class="sp ' + p.sport + '">' + (p.sport === 'boat' ? 'ボート' : '競輪') + '</span><span class="tag ' + p.status + '">' + STATUS[p.status] + '</span>' + (p.free ? '<span class="tag free">無料</span>' : '') + (p.origin === 'auto' ? '<span class="tag auto">自動</span>' : '') + E(p.venue_full) + ' ' + E(p.meeting_name) + (p.grade ? ' ' + E(p.grade) : '') + '</div>' +
+          d.innerHTML = '<div class="t"><span class="sp ' + p.sport + '">' + (p.sport === 'boat' ? 'ボート' : '競輪') + '</span>' + (SLOT_ICON[p.slot] ? '<span class="tsi" title="' + (SLOT[p.slot] || '') + '">' + SLOT_ICON[p.slot] + '</span>' : '') + '<span class="tag ' + p.status + '">' + STATUS[p.status] + '</span>' + (p.free ? '<span class="tag free">無料</span>' : '') + (p.origin === 'auto' ? '<span class="tag auto">自動</span>' : '') + E(p.venue_full) + ' ' + E(p.meeting_name) + (p.grade ? ' ' + E(p.grade) : '') + '</div>' +
             '<div class="s"><span>' + (p.first_post ? '1R ' + E(p.first_post) : '1R —') + '</span><span>' + (p.day ? p.day + '日目' : '開催前') + '／' + p.start_date.slice(5).replace('-', '/') + '〜' + p.end_date.slice(5).replace('-', '/') + '</span>' +
             '<span>' + p._s.html + '</span><span>note ' + (p.code_ready ? 'コード済' : '未') + '</span><span>解除 ' + p.unlocks + '</span><span>今日の閲覧 ' + p.views_today + '</span><span>記事 ' + p.articles + '</span></div>';
           d.onclick = function () { pageView(p.id); };
           box.appendChild(d);
-        });
       });
     };
     draw(); timer = setInterval(draw, 20000);
