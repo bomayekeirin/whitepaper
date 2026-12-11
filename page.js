@@ -1,4 +1,4 @@
-// ホワイトペーパー page.js 第55版（2026-12-11）  ※第55版：外れでも払戻（濃い灰色のバッジと黒字の額）  ※第54版（2026-12-11）  ※第54版：同じレースの結果の解説が2本以上あれば、いちばん新しい1本だけ出す  ※第53版（2026-12-11）  ※第53版：○×の高さをレース番号の字の真ん中より約1px上に  ※第52版（2026-12-10）  ※第52版：大見出し（黒い帯の見出し）の大きさの上限を、いちばん広い帯の幅で決める（第47版で行に分けてから、今日の帯が狭いと小さくなっていた）  ※第50版：バッジの中は「払戻」、額はバッジの右に朱色の文字で  ※第49版：外れの×を太線に  ※第48版：○×はレースの見出しの1行目の右、元の場所に的中の払戻を朱色の角丸に白字で  ※第47版：前の日の天気・ニュースはその日の帯と同じ行の左に  ※第46版：段への吸着を戻す（ボートのレースごとの行のセルも対象に）、効く範囲を広げる  ※第45版：競輪の帯は前の形（コメント2列→考察→結果）に戻す。コメントの見せ方（黒地のR・着順の四角）はそのまま  ※第44版：着順の案内と四角の列を px でそろえる（文字の大きさの違いでずれていた）  ※第43版：帯の列の位置を明示（結果一覧が左に来ていた）  ※第42版：着順の四角は競輪＝前の日すべて（間隔を詰める）、ボート＝前日だけ  ※第41版：帯の中をレースごとの行に（コメントと考察の見出しの高さをそろえる）、コメントのレース番号を黒地白字、前の日の着順の四角  ※第40版：選手コメントは本文と加筆分をまとめて車番順・同じ形で  ※第39版：開催の枠から（初日）などを外した  ※第38版：曜日とグレードの間にスペース  ※第37版：開催の枠「12/10(木)F2小田原競輪（初日）」「［モーニング］直近締切…」  ※第36版：開催の枠の「全○R」を外した  ※第35版：開催の枠の上端を今日の帯の見出しの上端に合わせる（倍率が変わっても）、枠線5px・文字20px、曜日、「直近締切」  ※第34版：帯の見出しを「12/10 G3 …」に、左の列の上に開催の枠  ※第33版：朱色の文字を一段太く（本文300→400、数字400→500）  ※第32版：朱色（［朱］、競走得点の上位5人、的中の払戻）、○×を少し右下へ  ※第31版：左の列は帯の中身と同じ高さから、前の日の天気・ニュース・コメントの見出しに日、終了分の見出しの文字は灰色、ヘッダーを上へ  ※第30版：帯の見出しを小さく（引き 約16px・寄り 23px）  ※第29版：的中の印を #D62B26 の図形に（○／二重丸 4,000円以上／三重丸 10,000円以上、払戻の合計で）  ※第28版：左の情報の列＋右の日ごとの帯（新しい日が上、黒い区切り線と見出し、見出しは倍率で大きさを変える）  ※第27版：返還艇・欠車と返還額を結果の行に、全部返還は×を付けない  ※第26版：競輪のコメントの右の列には大見出しを出さない、コメントのレース番号を18px  ※第25版：選手コメントはボート1列・競輪2列  ※第24版：「終了　結果 1-5-3 ×」、○×を18pxに  ※第23版：同じレースの考察は新しい1本だけ出す  ※第22版：的中の印は2行目の着順の右（的中なら払戻額も）、決まり手と買い目の下の払戻は出さない  ※第21版：考察と買い目のレースの見出しを2段に（「○R　S級 初日特選」太字・○R は20px／「投票締切 H:MM　終了　1-4-3 逃げ」）  ※第20版：締切後の取り消し線・「終了」・結果と払戻・的中の印（朱色の○／×）、1日の全レース後に「○月○日 初日 結果」の列、考察と買い目は1日分を1列に  ※第19版：情報の列の並び（水面・バンク情報→天気→出場選手→ニュース等）、選手コメントは単独の列、買い目の式の右に（○点）  ※第18版：考察と買い目・買い目の「○R」を 18px に（共通）  ※第17版：「（H:MM加筆済み）」は天気の行だけに付ける  ※第16版：考察の本文は太字にせず、本文に書かれた買い目の行は出さない  ※第15版：考察の見出しの全角数字・「レース」も読む  ※旧：第14版（2026-12-09）  ※第14版：考察と買い目をレースごとに組にし、その日の情報（コメント・天気・ニュース）の右の列から大見出し「考察と買い目」で並べる  ※第13版：買い目はレースごとに段を分け「○R 投票締切 H:MM」（○R と時刻は中太）、式ごとに1行で圧縮表記  ※第12版：記録した買い目（wp_bets）を日ごとの「買い目」として出す（解除前は黒塗り。中身は HTML に入れない）  ※第11版：前の版で作ったコメント記事の見出し（「選手コメント（前検日）」など）も新しい呼び方で出す  ※第10版：出場選手を3列に（得点の高い順に左上から下へ、次の列へ）  ※第9版：コンテンツの大見出し（バンク情報・出場選手・選手コメントなど）はいつも出し、大見出しだけ下線。選手コメントは大見出し「前検日選手コメント」等の下にレースごとの「1R」。競走得点の小数点以下をさらに小さく  ※第8版：バンク情報の下に「出場選手」（級ごとの中見出し、名前の右に競走得点を小さく、2列で縦に並べる）  ※第7版：冒頭に場の基本情報（バンク情報／水面情報。開くたびにその時点の値で作り、保存しない。ボンバイエ指示の統一事項）  ※第6版：①車番と選手名を少し太く（500。選手コメントの行は自動、ほかの記事は［太］…［／太］）②文字量が多いときは、開いた直後の引きを強くし、紙の周りの白い余白も見えるようにする（ボンバイエ指示）  ※第5版：ズームの吸着（読める倍率の近くで指を離すと、近い段が画面の中央に収まるよう横位置を合わせる）  ※第4版：書体を Noto Sans Mono（英数字）＋Noto Sans JP（日本語）に（「Noto Sans Mono JP」は配布されておらず読み込めていなかった）。og:image  ※第3版：加筆の行（行ごとに加筆時刻）  ※第2版：アイコンの指定
+// ホワイトペーパー page.js 第56版（2026-12-11）  ※第56版：今日の帯の大見出しの右に「ライブ中継 を見る ▷」、押すと動かせる窓で YouTube の中継  ※第55版（2026-12-11）  ※第55版：外れでも払戻（濃い灰色のバッジと黒字の額）  ※第54版（2026-12-11）  ※第54版：同じレースの結果の解説が2本以上あれば、いちばん新しい1本だけ出す  ※第53版（2026-12-11）  ※第53版：○×の高さをレース番号の字の真ん中より約1px上に  ※第52版（2026-12-10）  ※第52版：大見出し（黒い帯の見出し）の大きさの上限を、いちばん広い帯の幅で決める（第47版で行に分けてから、今日の帯が狭いと小さくなっていた）  ※第50版：バッジの中は「払戻」、額はバッジの右に朱色の文字で  ※第49版：外れの×を太線に  ※第48版：○×はレースの見出しの1行目の右、元の場所に的中の払戻を朱色の角丸に白字で  ※第47版：前の日の天気・ニュースはその日の帯と同じ行の左に  ※第46版：段への吸着を戻す（ボートのレースごとの行のセルも対象に）、効く範囲を広げる  ※第45版：競輪の帯は前の形（コメント2列→考察→結果）に戻す。コメントの見せ方（黒地のR・着順の四角）はそのまま  ※第44版：着順の案内と四角の列を px でそろえる（文字の大きさの違いでずれていた）  ※第43版：帯の列の位置を明示（結果一覧が左に来ていた）  ※第42版：着順の四角は競輪＝前の日すべて（間隔を詰める）、ボート＝前日だけ  ※第41版：帯の中をレースごとの行に（コメントと考察の見出しの高さをそろえる）、コメントのレース番号を黒地白字、前の日の着順の四角  ※第40版：選手コメントは本文と加筆分をまとめて車番順・同じ形で  ※第39版：開催の枠から（初日）などを外した  ※第38版：曜日とグレードの間にスペース  ※第37版：開催の枠「12/10(木)F2小田原競輪（初日）」「［モーニング］直近締切…」  ※第36版：開催の枠の「全○R」を外した  ※第35版：開催の枠の上端を今日の帯の見出しの上端に合わせる（倍率が変わっても）、枠線5px・文字20px、曜日、「直近締切」  ※第34版：帯の見出しを「12/10 G3 …」に、左の列の上に開催の枠  ※第33版：朱色の文字を一段太く（本文300→400、数字400→500）  ※第32版：朱色（［朱］、競走得点の上位5人、的中の払戻）、○×を少し右下へ  ※第31版：左の列は帯の中身と同じ高さから、前の日の天気・ニュース・コメントの見出しに日、終了分の見出しの文字は灰色、ヘッダーを上へ  ※第30版：帯の見出しを小さく（引き 約16px・寄り 23px）  ※第29版：的中の印を #D62B26 の図形に（○／二重丸 4,000円以上／三重丸 10,000円以上、払戻の合計で）  ※第28版：左の情報の列＋右の日ごとの帯（新しい日が上、黒い区切り線と見出し、見出しは倍率で大きさを変える）  ※第27版：返還艇・欠車と返還額を結果の行に、全部返還は×を付けない  ※第26版：競輪のコメントの右の列には大見出しを出さない、コメントのレース番号を18px  ※第25版：選手コメントはボート1列・競輪2列  ※第24版：「終了　結果 1-5-3 ×」、○×を18pxに  ※第23版：同じレースの考察は新しい1本だけ出す  ※第22版：的中の印は2行目の着順の右（的中なら払戻額も）、決まり手と買い目の下の払戻は出さない  ※第21版：考察と買い目のレースの見出しを2段に（「○R　S級 初日特選」太字・○R は20px／「投票締切 H:MM　終了　1-4-3 逃げ」）  ※第20版：締切後の取り消し線・「終了」・結果と払戻・的中の印（朱色の○／×）、1日の全レース後に「○月○日 初日 結果」の列、考察と買い目は1日分を1列に  ※第19版：情報の列の並び（水面・バンク情報→天気→出場選手→ニュース等）、選手コメントは単独の列、買い目の式の右に（○点）  ※第18版：考察と買い目・買い目の「○R」を 18px に（共通）  ※第17版：「（H:MM加筆済み）」は天気の行だけに付ける  ※第16版：考察の本文は太字にせず、本文に書かれた買い目の行は出さない  ※第15版：考察の見出しの全角数字・「レース」も読む  ※旧：第14版（2026-12-09）  ※第14版：考察と買い目をレースごとに組にし、その日の情報（コメント・天気・ニュース）の右の列から大見出し「考察と買い目」で並べる  ※第13版：買い目はレースごとに段を分け「○R 投票締切 H:MM」（○R と時刻は中太）、式ごとに1行で圧縮表記  ※第12版：記録した買い目（wp_bets）を日ごとの「買い目」として出す（解除前は黒塗り。中身は HTML に入れない）  ※第11版：前の版で作ったコメント記事の見出し（「選手コメント（前検日）」など）も新しい呼び方で出す  ※第10版：出場選手を3列に（得点の高い順に左上から下へ、次の列へ）  ※第9版：コンテンツの大見出し（バンク情報・出場選手・選手コメントなど）はいつも出し、大見出しだけ下線。選手コメントは大見出し「前検日選手コメント」等の下にレースごとの「1R」。競走得点の小数点以下をさらに小さく  ※第8版：バンク情報の下に「出場選手」（級ごとの中見出し、名前の右に競走得点を小さく、2列で縦に並べる）  ※第7版：冒頭に場の基本情報（バンク情報／水面情報。開くたびにその時点の値で作り、保存しない。ボンバイエ指示の統一事項）  ※第6版：①車番と選手名を少し太く（500。選手コメントの行は自動、ほかの記事は［太］…［／太］）②文字量が多いときは、開いた直後の引きを強くし、紙の周りの白い余白も見えるようにする（ボンバイエ指示）  ※第5版：ズームの吸着（読める倍率の近くで指を離すと、近い段が画面の中央に収まるよう横位置を合わせる）  ※第4版：書体を Noto Sans Mono（英数字）＋Noto Sans JP（日本語）に（「Noto Sans Mono JP」は配布されておらず読み込めていなかった）。og:image  ※第3版：加筆の行（行ごとに加筆時刻）  ※第2版：アイコンの指定
 // 開催ページ（表のページ）の HTML を作る。白背景・文字だけ・等幅。
 //   ・黒塗りの中身は、解除されていない人には HTML に入れない（長さだけ合わせた伏せ字を置く）
 //   ・ページの変更は加筆だけ。記事ごとに、公開後に足したものは「H:MM（加筆済み）」を付ける
@@ -181,7 +181,12 @@ const hm = (ts) => {
   return `${d.getUTCHours()}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
 };
 
+import { KEIRIN_LIVE, BOAT_LIVE } from './live.js';
 export function renderPage(p) {
+  // 第56版（ボンバイエ指示・共通）：今日の帯の大見出しの右に「ライブ中継 を見る ▷」。押すと、その場の YouTube の中継を動かせる窓で出す（live.js・/api/live/ページID）
+  const HAS_LIVE = p.page && (p.page.sport === 'boat' ? !!BOAT_LIVE[p.page.venue_code] : !!KEIRIN_LIVE[p.page.venue_code]);
+  const LIVE_CH = HAS_LIVE ? (p.page.sport === 'boat' ? BOAT_LIVE[p.page.venue_code][0] : KEIRIN_LIVE[p.page.venue_code]) : '';
+  const LIVE_BTN = '<button type="button" class="lvb" id="lvb">ライブ中継 を見る ▷</button>';
   const { page, articles, secrets, unlocked, faxLeft, opsCode, ogImage } = p;
   const lines = p.lines || new Map();
   // 第7版：冒頭（開催前の区画の先頭）に場の基本情報
@@ -468,7 +473,7 @@ export function renderPage(p) {
     const prs = b.nos.filter((n) => b.pr.has(n)).map((n) => b.pr.get(n));
     if (prs.length) cols.push(`<div class="col">${prs.map((a, i) => art(a, prs[i - 1])).join('')}</div>`);
     if (b.res.length) cols.push(`<div class="col">${b.res.map((a, i) => art(a, b.res[i - 1])).join('')}</div>`);
-    return `<section class="band" id="d${b.day}"><div class="sep"><span class="lab${b.past ? ' past' : ''}">${numWrap(esc(b.label))}</span></div><div class="bcols">${cols.join('')}</div></section>`;
+    return `<section class="band" id="d${b.day}"><div class="sep"><span class="lab${b.past ? ' past' : ''}">${numWrap(esc(b.label))}</span>${b.past || !HAS_LIVE ? '' : LIVE_BTN}</div><div class="bcols">${cols.join('')}</div></section>`;
   };
   const bandArr = bands.map((b) => {
     if (keirin) return keirinBand(b);
@@ -491,7 +496,7 @@ export function renderPage(p) {
       if (b.cm.size) html += `<div class="gcell col" style="grid-column:${cC};grid-row:${i + 2}">${b.cm.has(n) ? commentCell(b.cm.get(n), b.day) : ''}</div>`;
       if (b.pr.size) html += `<div class="gcell col" style="grid-column:${cP};grid-row:${i + 2}">${b.pr.has(n) ? art(b.pr.get(n), { kind: 'predrace' }) : ''}</div>`;
     });
-    return `<section class="band" id="d${b.day}"><div class="sep"><span class="lab${b.past ? ' past' : ''}">${numWrap(esc(b.label))}</span></div><div class="bgrid" style="grid-template-columns:${cols.join(' ')}">${html}</div></section>`;
+    return `<section class="band" id="d${b.day}"><div class="sep"><span class="lab${b.past ? ' past' : ''}">${numWrap(esc(b.label))}</span>${b.past || !HAS_LIVE ? '' : LIVE_BTN}</div><div class="bgrid" style="grid-template-columns:${cols.join(' ')}">${html}</div></section>`;
   });
   const rowLeftHtml = (arr) => arr.map((a, i) => (a.kind === 'sub' ? `<div class="sub${a.line ? ' ln' : ''}">${numWrap(esc(a.title))}</div>` : art(a, arr[i - 1]))).join('');
   const body = bands.length
@@ -543,6 +548,15 @@ body{min-width:${viewW}px}
 .jb.g{background:#888;border-color:#888;color:#fff}
 
 .bcols{display:flex;gap:${COL_GAP}px;align-items:flex-start}
+.lvb{position:absolute;right:0;bottom:8px;background:#D62B26;color:#fff;border:0;border-radius:6px;font:inherit;font-weight:600;font-size:max(15px,calc(var(--lab,23px)*.42));line-height:1;padding:.5em .8em;cursor:pointer;-webkit-tap-highlight-color:transparent;white-space:nowrap}
+.lvw{position:absolute;z-index:50;background:#000;box-shadow:0 2px 14px rgba(0,0,0,.35);touch-action:none}
+.lvw .lvh{display:flex;align-items:center;background:#111;color:#fff;height:34px;padding:0 0 0 10px;font-size:13px;cursor:move;user-select:none;-webkit-user-select:none}
+.lvw .lvh span{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.lvw .lvh a,.lvw .lvh button{color:#fff;background:none;border:0;font:inherit;font-size:13px;padding:0 10px;height:34px;line-height:34px;text-decoration:none;cursor:pointer}
+.lvw .lvh button.x{font-size:20px}
+.lvw .lvf{position:relative;width:100%;aspect-ratio:16/9;background:#000;color:#fff;display:flex;align-items:center;justify-content:center;font-size:13px;text-align:center}
+.lvw iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.lvw .lvr{position:absolute;right:0;bottom:0;width:26px;height:26px;cursor:nwse-resize;background:linear-gradient(135deg,transparent 55%,#fff 55%,#fff 62%,transparent 62%,transparent 72%,#fff 72%,#fff 79%,transparent 79%)}
 .sep{position:relative;border-bottom:2px solid #111;margin-bottom:28px;height:var(--labres,48px)}
 .lab{position:absolute;left:0;bottom:0;background:#111;color:#fff;font-weight:600;font-size:var(--lab,23px);line-height:1.25;padding:.12em .55em .08em;white-space:nowrap;letter-spacing:.04em}
 .lab .n{font-weight:600}
@@ -613,6 +627,32 @@ document.addEventListener('touchend',function(e){touch=e.touches.length;sched();
 document.addEventListener('touchcancel',function(){touch=0;sched();},{passive:true});
 vv.addEventListener('resize',sched);vv.addEventListener('scroll',sched);})();
 </script>
+${HAS_LIVE ? `<script>
+(function(){var b=document.getElementById('lvb');if(!b)return;var vv=window.visualViewport,w=null,st={x:12,y:80,w:Math.min(360,(vv?vv.width*(vv.scale||1):innerWidth)-24)},seq=0,tm=0,cur='';
+var PID=location.pathname.split('/')[2]||'',CH='${LIVE_CH}';
+function sc(){return vv?vv.scale||1:1;}
+function place(){if(!w)return;var s=sc(),vw=vv?vv.width*s:innerWidth,vh=vv?vv.height*s:innerHeight;st.w=Math.max(200,Math.min(st.w,vw-8));st.x=Math.max(4-st.w*.6,Math.min(st.x,vw-st.w*.4));st.y=Math.max(4,Math.min(st.y,vh-40));
+var pl=vv?vv.pageLeft:scrollX,pt=vv?vv.pageTop:scrollY;w.style.left=(pl+st.x/s)+'px';w.style.top=(pt+st.y/s)+'px';w.style.width=st.w+'px';w.style.transform='scale('+(1/s)+')';w.style.transformOrigin='0 0';}
+function msg(t){var f=w.querySelector('.lvf');f.innerHTML='';var d=document.createElement('div');d.textContent=t;f.appendChild(d);cur='';}
+function mount(src,key){if(cur===key)return;var f=w.querySelector('.lvf');f.innerHTML='';var i=document.createElement('iframe');i.src=src;i.allow='autoplay; encrypted-media; picture-in-picture; fullscreen';i.setAttribute('allowfullscreen','');i.referrerPolicy='strict-origin-when-cross-origin';f.appendChild(i);cur=key;}
+function chSrc(){return 'https://www.youtube.com/embed/live_stream?channel='+encodeURIComponent(CH)+'&autoplay=1&mute=1&playsinline=1';}
+function check(){var my=++seq;clearTimeout(tm);fetch('/api/live/'+PID,{cache:'no-store'}).then(function(r){return r.json();}).then(function(d){if(my!==seq||!w)return;var a=w.querySelector('.lvh a'),vid=/^[A-Za-z0-9_-]{11}$/.test(d.video_id||'')?d.video_id:null;
+a.href=vid?'https://www.youtube.com/watch?v='+vid:'https://www.youtube.com/channel/'+encodeURIComponent(d.channel_id||CH)+'/live';
+if(d.state==='live'&&vid){mount('https://www.youtube.com/embed/'+vid+'?autoplay=1&mute=1&playsinline=1','v'+vid);tm=setTimeout(check,300000);return;}
+if(d.state==='upcoming'){msg('中継はまだ始まっていない'+(d.start_at?'（開始 '+new Date(d.start_at*1000+9*3600e3).toISOString().slice(11,16)+'）':''));tm=setTimeout(check,60000);return;}
+if(d.state==='none'){msg('いま中継は流れていない');tm=setTimeout(check,60000);return;}
+mount(chSrc(),'c');tm=setTimeout(check,120000);}).catch(function(){if(my===seq&&w){mount(chSrc(),'c');tm=setTimeout(check,120000);}});}
+function open(){if(w){w.remove();w=null;seq++;clearTimeout(tm);return;}
+w=document.createElement('div');w.className='lvw';w.innerHTML='<div class="lvh"><span>ライブ中継</span><a target="_blank" rel="noopener">YouTube</a><button type="button" class="x" aria-label="閉じる">×</button></div><div class="lvf"></div><div class="lvr"></div>';
+document.body.appendChild(w);msg('中継を確かめている');place();check();
+w.querySelector('.x').onclick=function(){w.remove();w=null;seq++;clearTimeout(tm);};
+drag(w.querySelector('.lvh'),function(dx,dy,o){st.x=o.x+dx;st.y=o.y+dy;});drag(w.querySelector('.lvr'),function(dx,dy,o){st.w=Math.max(200,o.w+dx);});}
+function drag(h,fn){h.addEventListener('pointerdown',function(e){if(e.target.closest('a,button'))return;e.preventDefault();h.setPointerCapture(e.pointerId);var x0=e.clientX*sc(),y0=e.clientY*sc(),o={x:st.x,y:st.y,w:st.w};
+function mv(ev){fn(ev.clientX*sc()-x0,ev.clientY*sc()-y0,o);place();}function up(){h.removeEventListener('pointermove',mv);h.removeEventListener('pointerup',up);h.removeEventListener('pointercancel',up);}
+h.addEventListener('pointermove',mv);h.addEventListener('pointerup',up);h.addEventListener('pointercancel',up);});}
+b.addEventListener('click',open);if(vv){vv.addEventListener('scroll',place);vv.addEventListener('resize',place);}else addEventListener('scroll',place);})();
+</script>
+` : ''}
 ${unlocked ? '' : `<script>
 (function(){var f=document.getElementById('key'),i=document.getElementById('kc'),m=document.getElementById('km');
 f.addEventListener('submit',function(e){e.preventDefault();var c=i.value.replace(/[^0-9]/g,'');if(c.length!==4){m.textContent='4桁';return;}
