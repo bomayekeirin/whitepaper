@@ -1017,7 +1017,7 @@ async function pageBets(env, page) {
       if (x.list.every((y) => y.bet_type === 'skip')) return { race_no: x.race_no, deadline: x.deadline, lines: [{ label: '', text: '見送り' }] };
       const byType = new Map();
       for (const y of x.list) if (y.bet_type !== 'skip' && y.combo) { if (!byType.has(y.bet_type)) byType.set(y.bet_type, []); byType.get(y.bet_type).push(y.combo); }
-      const lines = [...byType.entries()].sort((a, b) => BET_ORDER.indexOf(a[0]) - BET_ORDER.indexOf(b[0])).map(([t, cs]) => ({ label: ja[t] || t, n: new Set(cs).size, text: formatBets(t, cs) }));   // 第39版：点数 n
+      const lines = [...byType.entries()].sort((a, b) => BET_ORDER.indexOf(a[0]) - BET_ORDER.indexOf(b[0])).map(([t, cs]) => ({ bt: t, label: ja[t] || t, n: new Set(cs).size, text: formatBets(t, cs) }));   // 第39版：点数 n
       return { race_no: x.race_no, deadline: x.deadline, lines };
     }),
   })) };
