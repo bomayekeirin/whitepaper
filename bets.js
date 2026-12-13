@@ -102,7 +102,14 @@ export async function addBets(env, b, source) {
   if (!rows.length) return { ok: false, code: 'no_bets' };
   if (eventId) {
     const dup = await env.DB.prepare('SELECT COUNT(*) AS n FROM wp_bets WHERE event_id = ?').bind(eventId).first();
-    if (dup && dup.n) return { ok: true, duplicate: true, count: dup.n };
+    if (dup && dup.n) {
+      // 2026-12-13：同じ event_id で送り直したとき、attrs があれば前の行の attrs に足す（荒気配の出し直し用。買い目の組は変えない）
+      if (attrs) {
+        await env.DB.prepare("UPDATE wp_bets SET attrs = json_patch(COALESCE(attrs, '{}'), ?) WHERE event_id = ?").bind(attrs, eventId).run();
+        return { ok: true, duplicate: true, count: dup.n, attrs_merged: true };
+      }
+      return { ok: true, duplicate: true, count: dup.n };
+    }
   }
   const ra = await raceAttrs(env, sport, venue, date, raceNo);
   const t = now();
