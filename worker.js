@@ -885,7 +885,17 @@ const BET_JA_PAGE = { trifecta: '3連単', trio: '3連複', exacta: '2連単', q
 const BET_JA_KEIRIN = { ...BET_JA_PAGE, exacta: '2車単', quinella: '2車複' };
 const BET_ORDER = ['trifecta', 'trio', 'exacta', 'quinella', 'wide', 'win', 'place'];
 async function pageBets(env, page) {
-  const rows = (await env.DB.prepare("SELECT race_date, race_no, day_no, bet_type, combo FROM wp_bets WHERE page_id = ? AND late = 0 ORDER BY race_date, race_no, id").bind(page.id).all()).results;
+  const rows = (await env.DB.prepare("SELECT race_date, race_no, day_no, bet_type, combo, attrs FROM wp_bets WHERE page_id = ? AND late = 0 ORDER BY race_date, race_no, id").bind(page.id).all()).results;
+  // 2026-12-13（荒気配の表示指示書）：買い目の attrs の荒気配（arakihai_pct・band・rel・version）を、日とレースごとに。いちばん新しい送信の値。鍵の外に出す
+  const ara = {};
+  for (const r of rows) {
+    if (!r.attrs) continue;
+    let a = null; try { a = JSON.parse(r.attrs); } catch (e) { a = null; }
+    const pct = a && Number(a.arakihai_pct);
+    if (!a || !Number.isFinite(pct)) continue;
+    const d = dayOf(page, r.race_date);
+    if (d) ara[d + '|' + r.race_no] = { pct, band: String(a.arakihai_band || ''), rel: String(a.arakihai_rel || ''), ver: String(a.arakihai_version || '') };
+  }
   const ja = page.sport === 'keirin' ? BET_JA_KEIRIN : BET_JA_PAGE;
   // 締切
   const dl = new Map();
@@ -1027,7 +1037,7 @@ async function pageBets(env, page) {
     }
     for (const k of Object.keys(hist.res)) for (const d of Object.keys(hist.res[k])) hist.res[k][d].sort((a, b) => a[2] - b[2]);
   } catch (e) { console.error('hist error', e && e.stack ? e.stack : e); }
-  return { deadlines, dlTs, results, mark, hitYen, voidYen, dayRaces, rlabel, hist, sport: page.sport, days: [...days.entries()].map(([day_no, races]) => ({
+  return { deadlines, dlTs, results, mark, hitYen, voidYen, dayRaces, rlabel, hist, ara, sport: page.sport, days: [...days.entries()].map(([day_no, races]) => ({
     day_no,
     races: [...races.values()].sort((a, b) => a.race_no - b.race_no).map((x) => {
       if (x.list.every((y) => y.bet_type === 'skip')) return { race_no: x.race_no, deadline: x.deadline, lines: [{ label: '', text: '見送り' }] };
