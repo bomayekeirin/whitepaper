@@ -263,8 +263,9 @@ export async function selectStatus(env) {
   const last = await env.DB.prepare("SELECT value FROM wp_settings WHERE name = 'auto_select_result'").first();
   const off = await env.DB.prepare("SELECT value FROM wp_settings WHERE name = 'auto_select_off'").first();
   const pub = await env.DB.prepare("SELECT value FROM wp_settings WHERE name = 'auto_publish'").first();
+  const fa = await env.DB.prepare("SELECT value FROM wp_settings WHERE name = 'free_all'").first();
   const drafts = await env.DB.prepare("SELECT COUNT(*) AS n FROM wp_pages WHERE origin = 'auto' AND status = 'draft' AND end_date >= ?").bind(jstDate()).first();
-  return { picks, last: last ? JSON.parse(last.value) : null, off: !!(off && off.value === '1'), auto_publish: !!(pub && pub.value === '1'), auto_drafts: drafts ? drafts.n : 0, urls, today };
+  return { picks, last: last ? JSON.parse(last.value) : null, off: !!(off && off.value === '1'), auto_publish: !!(pub && pub.value === '1'), free_all: !!(fa && fa.value === '1'), auto_drafts: drafts ? drafts.n : 0, urls, today };
 }
 
 // 確認用：候補だけを返す（ページは作らない）
