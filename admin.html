@@ -317,7 +317,7 @@ function pageView(id) {
     fr.appendChild(fb); c1.appendChild(fr);
     // 前の形で届いた考察を、右の「考察と買い目」の列に出る形にそろえる
     var nb = document.createElement('button'); nb.className = 's'; nb.textContent = '考察を新しい形にそろえる';
-    nb.onclick = function () { if (!confirm('リトルの記事のうち、見出しに「○R」を含む考察を「考察と買い目」の列に移します。よいですか？')) return; api('pages/' + id + '/normalize-race', { method: 'POST', body: {} }).then(function (r) { alert(r.changed + '本をそろえました（もとからそろっている考察 ' + r.already + '本。重なっていた前の考察 ' + (r.hidden || 0) + '本は出さないようにしました）' + (r.skipped && r.skipped.length ? '\n\n見出しからレースが読めなかったリトルの記事：\n' + r.skipped.slice(0, 20).join('\n') : '')); pageView(id); }); };
+    nb.onclick = function () { if (!confirm('浩市の記事のうち、見出しに「○R」を含む考察を「考察と買い目」の列に移します。よいですか？')) return; api('pages/' + id + '/normalize-race', { method: 'POST', body: {} }).then(function (r) { alert(r.changed + '本をそろえました（もとからそろっている考察 ' + r.already + '本。重なっていた前の考察 ' + (r.hidden || 0) + '本は出さないようにしました）' + (r.skipped && r.skipped.length ? '\n\n見出しからレースが読めなかった浩市の記事：\n' + r.skipped.slice(0, 20).join('\n') : '')); pageView(id); }); };
     c1.appendChild(nb);
     var nb2 = document.createElement('button'); nb2.className = 's'; nb2.textContent = '考察をそろえる（重なりは前の方を残す）';
     nb2.onclick = function () { if (!confirm('同じレースに考察が2本以上あるとき、先に届いた方を出し、後から届いた方は出さないようにします。よいですか？')) return; api('pages/' + id + '/normalize-race', { method: 'POST', body: { keep: 'first' } }).then(function (r) { alert(r.changed + '本をそろえました。重なっていた考察 ' + (r.hidden || 0) + '本は出さないようにしました'); pageView(id); }); };
@@ -478,17 +478,17 @@ function hookView() {
     };
     c.appendChild(ib);
     main.appendChild(c);
-    var cl = document.createElement('div'); cl.className = 'card'; cl.innerHTML = '<h2>リトルの置き場（取りに来る）</h2><div class="muted">読み込み中</div>'; main.appendChild(cl);
+    var cl = document.createElement('div'); cl.className = 'card'; cl.innerHTML = '<h2>浩市の置き場（取りに来る）</h2><div class="muted">読み込み中</div>'; main.appendChild(cl);
     api('little').then(function (L) {
-      cl.innerHTML = '<h2>リトルの置き場（取りに来る）</h2><div class="muted">GET ' + E(L.base) + 'meetings?date=YYYY-MM-DD（開催の一覧）<br>GET ' + E(L.base) + 'meeting/ページID?date=YYYY-MM-DD（開催の束。date なしで全日程）<br>Authorization: Bearer トークン（素材のトークンとは別）</div>' +
+      cl.innerHTML = '<h2>浩市の置き場（取りに来る）</h2><div class="muted">GET ' + E(L.base) + 'meetings?date=YYYY-MM-DD（開催の一覧）<br>GET ' + E(L.base) + 'meeting/ページID?date=YYYY-MM-DD（開催の束。date なしで全日程）<br>Authorization: Bearer トークン（素材のトークンとは別）</div>' +
         '<div style="margin-top:6px">トークン：' + (L.issued ? '発行済み（' + new Date((L.issued_at + 9 * 3600) * 1000).toISOString().slice(0, 16).replace('T', ' ') + '）' : '未発行') + '</div>';
       var lb = document.createElement('button'); lb.className = 's'; lb.textContent = L.issued ? 'トークンを発行し直す' : 'トークンを発行';
       lb.onclick = function () {
         if (L.issued && !confirm('今のトークンは使えなくなります。発行し直しますか？')) return;
-        api('little', { method: 'POST', body: { action: 'issue' } }).then(function (r) { copyBlock(cl, 'トークン（この画面でだけ表示。リトルに渡す）', r.token); lb.remove(); });
+        api('little', { method: 'POST', body: { action: 'issue' } }).then(function (r) { copyBlock(cl, 'トークン（この画面でだけ表示。浩市に渡す）', r.token); lb.remove(); });
       };
       cl.appendChild(lb);
-      // ポスト・買い目・記事の送信をリトル用トークンでも受け付けるか（2026-12-10 記事も追加）
+      // ポスト・買い目・記事の送信を浩市用トークンでも受け付けるか（2026-12-10 記事も追加）
       var w = document.createElement('div'); w.style.marginTop = '10px';
       w.innerHTML = '<div>ポスト・買い目・記事の送信（このトークンで）：<b>' + (L.little_write ? '受け付ける' : '受け付けない') + '</b></div><div class="muted">記事は開催ページに直接載る。出してはいけない記事は、開催の中の記事の一覧で「出さない」にできる</div>';
       var wb = document.createElement('button'); wb.className = 's'; wb.textContent = L.little_write ? '受け付けないにする' : '受け付けるにする';
@@ -545,7 +545,7 @@ function boatView() {
   });
 }
 
-// ポスト（X に出す文面。リトルが作って送ってくる）。コピーすると「コピー済み」になる
+// ポスト（X に出す文面。浩市が作って送ってくる）。コピーすると「コピー済み」になる
 var postState = { cat: '', all: false };
 function fmt(t) { return t ? new Date((t + 9 * 3600) * 1000).toISOString().slice(5, 16).replace('T', ' ') : '—'; }
 // リハブのハウス「ホワイトペーパー」へ競輪の買い目を送る（2026-12-10）
