@@ -247,9 +247,9 @@ function selectCard(main) {
     // 2026-12-13（ボンバイエ指示）：一括無料公開。オンの間は、すべての開催を無料と同じに（黒塗りなし・コードの入力欄なし）
     var fa = document.createElement('div'); fa.style.marginTop = '10px';
     fa.innerHTML = '<div>一括無料公開：<b>' + (j.free_all ? 'オン（すべての開催を無料で見せる）' : 'オフ（開催ごとの無料・有料のとおり）') + '</b></div>';
-    var b5 = document.createElement('button'); b5.className = 's'; b5.textContent = j.free_all ? '一括無料公開をオフにする' : '一括無料公開をオンにする';
-    b5.onclick = function () { if (!confirm(b5.textContent + '？')) return; api('select', { method: 'POST', body: { free_all: !j.free_all } }).then(function () { home(); }); };
-    fa.appendChild(b5); c.appendChild(fa);
+    var bFree = document.createElement('button'); bFree.className = 's'; bFree.textContent = j.free_all ? '一括無料公開をオフにする' : '一括無料公開をオンにする';
+    bFree.onclick = function () { if (!confirm(bFree.textContent + '？')) return; api('select', { method: 'POST', body: { free_all: !j.free_all } }).then(function () { home(); }); };
+    fa.appendChild(bFree); c.appendChild(fa);
     FREE_ALL = !!j.free_all;
     // 2026-12-10：今日の開催ページの URL を一括コピー（1R の早い順。タイトルの下に URL）
     var uc = document.createElement('div'); uc.style.marginTop = '14px';
