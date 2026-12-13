@@ -237,7 +237,7 @@ export async function betSummary(env) {
     WHERE b.status IN ('hit','miss','void') AND b.late = 0`;
   const panel = async (label, where, binds) => {
     const rows = (await env.DB.prepare(`${base} ${where} GROUP BY b.page_id ORDER BY p.sport, p.slot, p.venue_name`).bind(...binds).all()).results.map((r) => ({
-      page_id: r.page_id, title: r.sport ? (r.sport === 'boat' ? 'ボートレース' + r.venue_name : r.venue_name + '競輪') : '（ページなし）', sport: r.sport, slot: r.slot, start_date: r.start_date, end_date: r.end_date,
+      page_id: r.page_id, title: r.sport ? (r.sport === 'boat' ? r.venue_name + '競艇' : r.venue_name + '競輪') : '（ページなし）', sport: r.sport, slot: r.slot, start_date: r.start_date, end_date: r.end_date,
       races: r.races, hit_races: r.hit_races, bets: r.bets, stake: r.stake || 0, ret: r.ret || 0, max_payout: r.max_payout || 0,
       hit_rate: r.races ? Math.round(r.hit_races / r.races * 1000) / 10 : null, roi: r.stake ? Math.round((r.ret || 0) / r.stake * 1000) / 10 : null }));
     const sum = rows.reduce((a, r) => ({ races: a.races + r.races, hit_races: a.hit_races + r.hit_races, bets: a.bets + r.bets, stake: a.stake + r.stake, ret: a.ret + r.ret, max_payout: Math.max(a.max_payout, r.max_payout) }), { races: 0, hit_races: 0, bets: 0, stake: 0, ret: 0, max_payout: 0 });

@@ -14,6 +14,9 @@
 body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;font-size:15px;color:#111;background:#f4f4f2}
 html,body{max-width:100%;overflow-x:clip}
 body{overflow-wrap:anywhere}
+/* 成績の一覧：横に送っても開催の列は左に止める（2026-12-13） */
+.sumt td.stk,.sumt th.stk{position:sticky;left:0;z-index:1;background:#fff;white-space:nowrap;box-shadow:1px 0 0 #e5e5e5}
+.sumt{border-collapse:separate;border-spacing:0}
 /* 一覧の状態 */
 .tag.paid{background:#f1f1f1;color:#555}.item .t.tt{margin-top:4px}
 .tsi{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;margin-right:6px;vertical-align:-4px}.tsi svg{width:18px;height:18px}
@@ -440,8 +443,8 @@ function statsView() {
     var yen = function (n) { return (n || 0).toLocaleString() + '円'; };
     var pct = function (v) { return v == null ? '—' : v + '%'; };
     var h = '<div class="hs">' + r.panels.map(function (p) {
-      var tr = function (x, b) { return '<tr' + (b ? ' style="font-weight:600"' : '') + '><td>' + E(x.title || '合計') + '</td><td>' + x.races + '</td><td>' + x.hit_races + '</td><td>' + pct(x.hit_rate) + '</td><td>' + yen(x.stake) + '</td><td>' + yen(x.ret) + '</td><td>' + pct(x.roi) + '</td><td>' + (x.max_payout ? yen(x.max_payout) : '') + '</td></tr>'; };
-      return '<div class="hp"><h3>' + E(p.label) + '</h3><div style="overflow-x:auto"><table><tr><th>開催</th><th>R</th><th>的中R</th><th>的中率</th><th>購入</th><th>払戻</th><th>回収率</th><th>最高払戻</th></tr>' +
+      var tr = function (x, b) { return '<tr' + (b ? ' style="font-weight:600"' : '') + '><td class="stk">' + E(x.title || '合計') + '</td><td>' + x.races + '</td><td>' + x.hit_races + '</td><td>' + pct(x.hit_rate) + '</td><td>' + yen(x.stake) + '</td><td>' + yen(x.ret) + '</td><td>' + pct(x.roi) + '</td><td>' + (x.max_payout ? yen(x.max_payout) : '') + '</td></tr>'; };
+      return '<div class="hp"><h3>' + E(p.label) + '</h3><div style="overflow-x:auto"><table class="sumt"><tr><th class="stk">開催</th><th>R</th><th>的中R</th><th>的中率</th><th>購入</th><th>払戻</th><th>回収率</th><th>最高払戻</th></tr>' +
         (p.rows.length ? p.rows.map(function (x) { return tr(x); }).join('') + (p.rows.length > 1 ? tr(p.sum, true) : '') : '<tr><td class="muted" colspan="8">まだありません</td></tr>') + '</table></div>' +
         (p.pending ? '<div class="muted">結果待ち ' + p.pending + 'R</div>' : '') + '</div>';
     }).join('') + '</div><div class="muted">右へ送ると 今の開催 → 前日 → 前々日 → 全日程</div>';
