@@ -243,6 +243,7 @@ export default {
   async scheduled(event, env, ctx) {
     try {
       await ensureSchema(env);
+      await oneoffDelBets(env);      // 2026-12-13：静岡ミッドナイト2日目の誤送信分（別 event_id の二重）を1回だけ消す
       await pruneMetrics(env);
       await boatTick(env);      // 第3版：ボートの公式ダウンロードの取得
       await wtTicks(env);      // 第23版：自動選定・競輪の取得・過去結果DB（WinTicket を使うもの。東京で動かす）
@@ -1305,3 +1306,17 @@ async function pruneMetrics(env) {
   ]);
 }
 
+
+
+// 2026-12-13：浩市が荒気配の出し直しで別 event_id（…-arakihai）でも送ってしまった9レース分を消す。1回だけ（wp_settings に印）
+async function oneoffDelBets(env) {
+  const key = 'oneoff_del_arakihai_20261213';
+  const done = await env.DB.prepare('SELECT value FROM wp_settings WHERE name = ?').bind(key).first();
+  if (done) return;
+  const ids = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => 'bet-kghnbwzm5d-2026-12-13-' + n + '-arakihai');
+  const q = ids.map(() => '?').join(',');
+  const r = await env.DB.prepare('DELETE FROM wp_bets WHERE event_id IN (' + q + ')').bind(...ids).run();
+  const n = r && r.meta ? r.meta.changes : null;
+  await env.DB.prepare('INSERT OR REPLACE INTO wp_settings (name, value) VALUES (?, ?)').bind(key, JSON.stringify({ deleted: n, at: Date.now() })).run();
+  console.log('oneoff del arakihai bets:', n);
+}
