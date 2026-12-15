@@ -102,7 +102,7 @@ const NOTES = {
     weather_ahead: 'その日の最初のレースの4時間前（ナイター・ミッドナイトの開催は6時間前）に1回だけ取る Open-Meteo の予報。1R・中ほど・最終レース（12Rなら1・6・12R、7Rなら1・4・7R、9Rなら1・5・9R）だけ値が入り、ほかは null。race_at＝そのレースの発走時刻、at＝取った時刻。項目と rel は weather と同じ',
     weather: 'Open-Meteo の予報（レースの30分前の時点）。rel：head＝ホーム向かい風、tail＝バック向かい風、cross＝横風、indoor＝屋内、null＝向きの登録なし・0.5m未満',
     result: 'order は着順と車番。payouts は3連単・3連複・2車単・2車複・ワイド（円・人気）。winticket_results は WinTicket の結果の生データ（factor＝決まり手の1文字、standing＝S、back＝B、margin＝着差、finalHalfRecord＝上がり）',
-    odds: '締切前のオッズ（WinTicket）。snapshots[]：mins＝締切の何分前、taken_at、odds（trifecta・trio・exacta・quinella は 組→倍率、wide は 組→[下限,上限]）。最新は最後',
+    odds: '締切前のオッズ（WinTicket）。snapshots[]：mins＝締切の何分前（60・30・10・3。10 は締切12〜8分前に取る）、taken_at、odds（trifecta・trio・exacta・quinella は 組→倍率、wide は 組→[下限,上限]）。最新は最後',
   },
   boat: {
     times: 'deadline は締切予定（日本時間）',

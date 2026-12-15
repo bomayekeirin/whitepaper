@@ -1,4 +1,4 @@
-// ホワイトペーパー keirin-fetch.js 第17版（2026-12-11）  ※第17版：そろっていないコメントは15分ごとに見直し、取れた選手は聞き直さない  ※第15版（2026-12-11）  ※第15版：レース後コメントが今日のレースで取れなければ、前の日に走ったレースで聞き直す  ※第14版（2026-12-11）  ※第14版：結果の生データに決まり手が入っていなければ10分ごとに取り直す（確定直後は results が空のことがある）  ※第13版（2026-12-10）  ※第13版：結果の生データを切らずに入れる（前は4000字で切れて JSON が壊れていた）、直近7日の壊れた分を取り直す  ※第11版（2026-12-09）  ※第11版：出走表の生データを200000字まで・record を先頭に（20000字で切れて競走得点が読めない選手がいた）。当日以降の出走表を1回取り直す  ※第10版：取得の失敗の記録は2時間で消す・管理画面には直近2時間だけ。競走得点のありかの調べは止めた  ※旧：第9版（2026-12-09）  ※第9版：出走表に records（選手ごとの成績。競走得点はここにあるとみる）も頼み、選手ごとに生データへ入れる。調べの不具合（空の配列で止まる）を直し、records の中身の項目名を記録  ※第8版：競走得点のありかを探す一時の調べ（scoreProbe）  ※第7版：出走表の生データを 20000 字まで保存  ※第6版：払戻・着順の読み方を関数に分けた（過去結果 hist.js と共用。動きは同じ）  ※第5版：締切前のオッズ（60・30・10・3分前の4回。3連単・3連複・2車単・2車複・ワイド）  ※第4版：払戻に2車複（quinella）・ワイド（quinellaPlace）を追加（項目名は Brain の WT_RESULT_FIELDS と同じ）  ※第3版：選手コメント（前検日・レース後）の取得  ※第2版：開催コード探しの失敗を記録、今すぐ取得では1時間の待ちを飛ばす、対象の開催を状況に出す
+// ホワイトペーパー keirin-fetch.js 第18版（2026-12-16）  ※第18版：締切10分前のオッズを締切12〜8分前に取る・オッズを最初に取る。第17版（2026-12-11）  ※第17版：そろっていないコメントは15分ごとに見直し、取れた選手は聞き直さない  ※第15版（2026-12-11）  ※第15版：レース後コメントが今日のレースで取れなければ、前の日に走ったレースで聞き直す  ※第14版（2026-12-11）  ※第14版：結果の生データに決まり手が入っていなければ10分ごとに取り直す（確定直後は results が空のことがある）  ※第13版（2026-12-10）  ※第13版：結果の生データを切らずに入れる（前は4000字で切れて JSON が壊れていた）、直近7日の壊れた分を取り直す  ※第11版（2026-12-09）  ※第11版：出走表の生データを200000字まで・record を先頭に（20000字で切れて競走得点が読めない選手がいた）。当日以降の出走表を1回取り直す  ※第10版：取得の失敗の記録は2時間で消す・管理画面には直近2時間だけ。競走得点のありかの調べは止めた  ※旧：第9版（2026-12-09）  ※第9版：出走表に records（選手ごとの成績。競走得点はここにあるとみる）も頼み、選手ごとに生データへ入れる。調べの不具合（空の配列で止まる）を直し、records の中身の項目名を記録  ※第8版：競走得点のありかを探す一時の調べ（scoreProbe）  ※第7版：出走表の生データを 20000 字まで保存  ※第6版：払戻・着順の読み方を関数に分けた（過去結果 hist.js と共用。動きは同じ）  ※第5版：締切前のオッズ（60・30・10・3分前の4回。3連単・3連複・2車単・2車複・ワイド）  ※第4版：払戻に2車複（quinella）・ワイド（quinellaPlace）を追加（項目名は Brain の WT_RESULT_FIELDS と同じ）  ※第3版：選手コメント（前検日・レース後）の取得  ※第2版：開催コード探しの失敗を記録、今すぐ取得では1時間の待ちを飛ばす、対象の開催を状況に出す
 // 競輪の取得（WinTicket）。対象は開催ページのある開催だけ。AI は使わない。取り方は BattleBank と同じ（Worker は東京配置）。
 //   ・開催の JSON（cups/{開催コード}）：日程（schedules）とレース一覧（races）→ keirin_races。1開催1時間に1回
 //   ・出走表（fields=race,entries,players）と並び予想（fields=linePrediction）：当日・翌日のレース。発走前に2時間ごと取り直す
@@ -406,6 +406,8 @@ async function refreshComments(env, budget) {
 
 // 5. 締切前のオッズ（第5版）
 const ODDS_AT = [60, 30, 10, 3];      // 締切の何分前に取るか
+// 2026-12-16：取る範囲（締切までの残り分 lo<left<=hi）。10分前は浩市のオッズカット用に締切12〜8分前で取る（いちばん先に取る）
+const ODDS_WIN = { 60: [30, 60], 30: [12, 30], 10: [8, 12], 3: [0, 5] };
 const ODDS_FIELDS = { trifecta: 'trifecta', trio: 'trio', exacta: 'exacta', quinella: 'quinella', quinellaPlace: 'wide' };
 const ODDS_UNORDERED = ['trio', 'quinella', 'quinellaPlace'];
 export function oddsFrom(j) {
@@ -429,11 +431,15 @@ async function refreshOdds(env, budget) {
   const races = (await env.DB.prepare(
     `SELECT r.* FROM keirin_races r WHERE r.race_date IN (?, ?) AND r.cancel = 0 AND r.close_at IS NOT NULL AND r.close_at > ? AND r.close_at < ? ORDER BY r.close_at`
   ).bind(today, addDays(today, 1), t, t + 65 * 60).all()).results;
+  const todo = [];
   for (const r of races) {
-    if (budget.n < 1) break;
     const left = (r.close_at - t) / 60;
-    const slot = ODDS_AT.find((m) => left <= m && left > (ODDS_AT[ODDS_AT.indexOf(m) + 1] || 0));
-    if (slot == null) continue;
+    const slot = ODDS_AT.find((m) => left > ODDS_WIN[m][0] && left <= ODDS_WIN[m][1]);
+    if (slot != null) todo.push({ r, slot });
+  }
+  todo.sort((a, b) => (a.slot === 10 ? 0 : 1) - (b.slot === 10 ? 0 : 1));
+  for (const { r, slot } of todo) {
+    if (budget.n < 1) break;
     const have = await env.DB.prepare('SELECT 1 AS x FROM keirin_odds WHERE race_date = ? AND venue_id = ? AND race_no = ? AND mins = ?').bind(r.race_date, r.venue_id, r.race_no, slot).first();
     if (have) continue;
     const g = await getJson(env, raceUrl(r, Object.keys(ODDS_FIELDS).join(',')), budget);
@@ -455,11 +461,12 @@ export async function keirinTick(env, force) {
     await env.DB.prepare('UPDATE keirin_races SET card_at = NULL WHERE race_date >= ?').bind(new Date((now() + 9 * 3600) * 1000).toISOString().slice(0, 10)).run();
     await env.DB.prepare("INSERT OR REPLACE INTO wp_settings (name, value) VALUES ('card_raw_v', '11')").run();
   }
+  // 2026-12-16：オッズを最初に（ほかの取得が重くても、締切10分前のオッズを取りこぼさない）
+  try { await refreshOdds(env, { n: 4, force: !!force }); } catch (e) { console.error('odds error:', e && e.stack ? e.stack : e); }
   await refreshCups(env, budget);
   await refreshResults(env, budget);
   await refreshCards(env, budget);
   await refreshComments(env, { n: COMMENT_REQ, force: !!force });
-  await refreshOdds(env, { n: 4, force: !!force });
   if (Math.random() < 0.1) await env.DB.prepare('DELETE FROM keirin_fetch_log WHERE at < ?').bind(now() - 2 * 3600).run();   // 第10版：2時間より前の失敗は消す（ボンバイエ指示）
 }
 

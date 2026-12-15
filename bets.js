@@ -1,4 +1,4 @@
-// ホワイトペーパー bets.js 第4版（2026-12-09）  ※第4版：結果ページの返還艇（フライング等）を含む買い目は返還  ※第3版：ボートは競走成績（K）より先に、レースごとの結果ページの値（boat_live）でも照合  ※第2版（2026-12-08）  ※第2版：競輪の2車複・ワイドも照合（keirin-fetch.js 第4版で払戻を取る）。競輪の単勝・複勝は式が無いので受け付けない
+// ホワイトペーパー bets.js 第5版（2026-12-16）  ※第5版：同じ event_id の送り直しで、締切前なら買い目・見送りを置き換える（replaced: true）  ※第4版（2026-12-09）  ※第4版：結果ページの返還艇（フライング等）を含む買い目は返還  ※第3版：ボートは競走成績（K）より先に、レースごとの結果ページの値（boat_live）でも照合  ※第2版（2026-12-08）  ※第2版：競輪の2車複・ワイドも照合（keirin-fetch.js 第4版で払戻を取る）。競輪の単勝・複勝は式が無いので受け付けない
 // 買い目の記録・結果照合（的中判定）・累積の集計（構想書 5-1・5-2）。
 //   入口：① lhh（リトル）からのフック POST /api/hook/bets（素材と同じトークン）② 管理画面からの手入力。どちらも同じ形で保存する。
 //   買い目の各行に、生成時点の属性（pattern と attrs）を必ず持たせる。場・日次・グレード・帯・レース種別・級・車立て（艇数）はこちらで付ける。
@@ -100,27 +100,38 @@ export async function addBets(env, b, source) {
     rows.push({ type, combo, stake });
   }
   if (!rows.length) return { ok: false, code: 'no_bets' };
-  if (eventId) {
-    const dup = await env.DB.prepare('SELECT COUNT(*) AS n FROM wp_bets WHERE event_id = ?').bind(eventId).first();
-    if (dup && dup.n) {
-      // 2026-12-13：同じ event_id で送り直したとき、attrs があれば前の行の attrs に足す（荒気配の出し直し用。買い目の組は変えない）
-      if (attrs) {
-        await env.DB.prepare("UPDATE wp_bets SET attrs = json_patch(COALESCE(attrs, '{}'), ?) WHERE event_id = ?").bind(attrs, eventId).run();
-        return { ok: true, duplicate: true, count: dup.n, attrs_merged: true };
-      }
-      return { ok: true, duplicate: true, count: dup.n };
-    }
-  }
   const ra = await raceAttrs(env, sport, venue, date, raceNo);
   const t = now();
-  const late = ra.close_at && t > ra.close_at ? 1 : 0;
+  const closed = !!(ra.close_at && t > ra.close_at);
   const dayNo = page ? Math.round((Date.parse(date) - Date.parse(page.start_date)) / 86400000) + 1 : null;
-  const stmts = rows.map((r) => env.DB.prepare(
+  const ins = (r, at, lateV) => env.DB.prepare(
     `INSERT OR IGNORE INTO wp_bets (event_id, page_id, sport, venue_code, venue_name, race_date, race_no, day_no, grade, slot, race_type, race_class, field_size, pattern, attrs, bet_type, combo, stake, source, late, created_at, status)
      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
   ).bind(eventId, page ? page.id : null, sport, venue, page ? page.venue_name : null, date, raceNo, dayNo, page ? page.grade : null, page ? page.slot : null,
-    ra.race_type, ra.race_class, ra.field_size, pattern, attrs, r.type, r.combo, r.stake, source, late, t, r.type === 'skip' ? 'skip' : (sport === 'keirin' && !KEIRIN_SETTLED.includes(r.type) ? 'unsupported' : 'pending')));
-  await env.DB.batch(stmts);
+    ra.race_type, ra.race_class, ra.field_size, pattern, at, r.type, r.combo, r.stake, source, lateV, t, r.type === 'skip' ? 'skip' : (sport === 'keirin' && !KEIRIN_SETTLED.includes(r.type) ? 'unsupported' : 'pending'));
+  if (eventId) {
+    const old = (await env.DB.prepare('SELECT bet_type, combo, stake, attrs, status FROM wp_bets WHERE event_id = ?').bind(eventId).all()).results || [];
+    if (old.length) {
+      // 2026-12-13：同じ event_id の送り直しに attrs があれば、前の行の attrs に足す（荒気配の出し直し）
+      // 2026-12-16：同じ event_id の送り直しで買い目（見送りを含む）が違えば、締切前に限り置き換える（締切10分前のオッズカット）。attrs は前のものに足す
+      const sig = (xs) => xs.map((x) => (x.type || x.bet_type) + '|' + (x.combo || '') + '|' + x.stake).sort().join(',');
+      let prevA = {}; try { prevA = JSON.parse(old[0].attrs || '{}') || {}; } catch (e) { prevA = {}; }
+      const mergedA = attrs ? JSON.stringify(Object.assign({}, prevA, JSON.parse(attrs))) : (old[0].attrs || null);
+      if (sig(rows) === sig(old)) {
+        if (attrs) {
+          await env.DB.prepare("UPDATE wp_bets SET attrs = json_patch(COALESCE(attrs, '{}'), ?) WHERE event_id = ?").bind(attrs, eventId).run();
+          return { ok: true, duplicate: true, replaced: false, count: old.length, attrs_merged: true };
+        }
+        return { ok: true, duplicate: true, replaced: false, count: old.length };
+      }
+      if (closed) return { ok: false, duplicate: true, replaced: false, code: 'closed', note: '締切後は買い目を置き換えない（前の買い目のまま）', count: old.length };
+      if (old.some((o) => !['pending', 'skip', 'unsupported'].includes(o.status))) return { ok: false, duplicate: true, replaced: false, code: 'settled', count: old.length };
+      await env.DB.batch([env.DB.prepare('DELETE FROM wp_bets WHERE event_id = ?').bind(eventId), ...rows.map((r) => ins(r, mergedA, 0))]);
+      return { ok: true, duplicate: true, replaced: true, count: rows.length, prev_count: old.length, skip: rows.every((r) => r.type === 'skip'), attrs_merged: !!attrs, page_id: page ? page.id : null };
+    }
+  }
+  const late = closed ? 1 : 0;
+  await env.DB.batch(rows.map((r) => ins(r, attrs, late)));
   return { ok: true, duplicate: false, count: rows.length, late: !!late, page_id: page ? page.id : null };
 }
 
