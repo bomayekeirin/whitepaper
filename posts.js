@@ -75,8 +75,11 @@ export async function adminPosts(env, sp) {
   const where = [], bind = [];
   if (cat && POST_CATEGORIES[cat]) { where.push('category = ?'); bind.push(cat); }
   where.push(all ? "status != 'discarded'" : "status = 'new'");
+  // 2026-12-16：管理画面には今日（日本時間）届いた分だけ出す（前の日の分は浩市の履歴 /api/little/posts には残る）
+  const day0 = Math.floor((Date.now() / 1000 + 9 * 3600) / 86400) * 86400 - 9 * 3600;
+  where.push('created_at >= ?'); bind.push(day0);
   const rows = (await env.DB.prepare(`SELECT id, category, text, weight, page_id, batch, note, source, status, created_at, copied_at FROM wp_posts WHERE ${where.join(' AND ')} ORDER BY created_at DESC, id DESC LIMIT 200`).bind(...bind).all()).results;
-  const counts = (await env.DB.prepare("SELECT category, SUM(status = 'new') AS new, SUM(status = 'copied') AS copied, MAX(created_at) AS last FROM wp_posts GROUP BY category").all()).results;
+  const counts = (await env.DB.prepare("SELECT category, SUM(status = 'new') AS new, SUM(status = 'copied') AS copied, MAX(created_at) AS last FROM wp_posts WHERE created_at >= ? GROUP BY category").bind(day0).all()).results;
   const last = await env.DB.prepare("SELECT MAX(created_at) AS t FROM wp_posts WHERE source = 'hook'").first();
   return { ok: true, categories: POST_CATEGORIES, limit: POST_LIMIT, counts, last_received: last ? last.t : null, posts: rows };
 }

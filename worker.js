@@ -53,7 +53,7 @@ const BLANK = '<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><meta 
 const blank = (status = 200) => html(BLANK, status);
 // ホーム：白地の中央に小さくロゴ（仕様：「White Paper」全て同サイズ・Light 300。末尾の r の右にブロックカーソル状の黒い四角。
 //   幅はフォントサイズの約0.47倍・高さ約0.88倍・下端をベースラインに揃える・文字との間隔約0.16倍。ブロックまで含めて中央配置）
-const HOME = '<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>White Paper</title><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2"><link rel="manifest" href="/manifest.webmanifest">'
+const HOME = '<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>White Paper</title><meta property="og:title" content="White Paper"><meta property="og:type" content="website"><meta property="og:url" content="https://wpboatkeirin.tokyo/"><meta property="og:image" content="https://wpboatkeirin.tokyo/og-home.png?v=1"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="https://wpboatkeirin.tokyo/og-home.png?v=1"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2"><link rel="manifest" href="/manifest.webmanifest">'
   + '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
   + '<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Mono:wght@300&display=swap" rel="stylesheet">'
   + '<style>html,body{margin:0;height:100%;background:#fff}body{display:flex;align-items:center;justify-content:center}'
@@ -396,7 +396,7 @@ async function route(request, env, url, ctx) {
   m = /^\/og\/([a-z0-9]{10})\/(\d{8})\.png$/.exec(path);
   if (m && method === 'GET') return ogImage(request, env, m[1], m[2], ctx);
   // 検索エンジンには載せない。X のカード（og:image）の取得だけ許可する（第13版）
-  if (path === '/robots.txt') return new Response('User-agent: Twitterbot\nAllow: /p/\nAllow: /og/\nDisallow: /\n\nUser-agent: *\nDisallow: /\n', { headers: { 'Content-Type': 'text/plain' } });
+  if (path === '/robots.txt') return new Response('User-agent: Twitterbot\nAllow: /$\nAllow: /og-home.png\nAllow: /p/\nAllow: /og/\nDisallow: /\n\nUser-agent: *\nDisallow: /\n', { headers: { 'Content-Type': 'text/plain' } });
   // ホームを含め、それ以外は何もない白いページ
   if (path === '/') return homePage(env);
   // 2026-12-11：利用規約・プライバシーポリシー（legal.js。ホームの下から小さく）
