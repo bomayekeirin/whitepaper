@@ -897,6 +897,16 @@ async function pageBets(env, page) {
     const d = dayOf(page, r.race_date);
     if (d) ara[d + '|' + r.race_no] = { pct, band: String(a.arakihai_band || ''), rel: String(a.arakihai_rel || ''), ver: String(a.arakihai_version || '') };
   }
+  // 2026-12-16（浩市・ボンバイエの決定）：レースの区分。買い目の attrs の race_tier（勝負／注目／通常）。いちばん新しい送信の値
+  const TIER = { '勝負': '勝負', shobu: '勝負', '注目': '注目', chumoku: '注目', '通常': '通常', normal: '通常' };
+  const tier = {};
+  for (const r of rows) {
+    if (!r.attrs) continue;
+    let a = null; try { a = JSON.parse(r.attrs); } catch (e) { a = null; }
+    const v = a && TIER[String(a.race_tier || '').trim()];
+    const d = v ? dayOf(page, r.race_date) : null;
+    if (d) tier[d + '|' + r.race_no] = v;
+  }
   const ja = page.sport === 'keirin' ? BET_JA_KEIRIN : BET_JA_PAGE;
   // 締切
   const dl = new Map();
@@ -1038,10 +1048,10 @@ async function pageBets(env, page) {
     }
     for (const k of Object.keys(hist.res)) for (const d of Object.keys(hist.res[k])) hist.res[k][d].sort((a, b) => a[2] - b[2]);
   } catch (e) { console.error('hist error', e && e.stack ? e.stack : e); }
-  return { deadlines, dlTs, results, mark, hitYen, voidYen, dayRaces, rlabel, hist, ara, sport: page.sport, days: [...days.entries()].map(([day_no, races]) => ({
+  return { deadlines, dlTs, results, mark, hitYen, voidYen, dayRaces, rlabel, hist, ara, tier, sport: page.sport, days: [...days.entries()].map(([day_no, races]) => ({
     day_no,
     races: [...races.values()].sort((a, b) => a.race_no - b.race_no).map((x) => {
-      if (x.list.every((y) => y.bet_type === 'skip')) return { race_no: x.race_no, deadline: x.deadline, lines: [{ label: '', text: '見送り' }] };
+      if (x.list.every((y) => y.bet_type === 'skip')) return { race_no: x.race_no, deadline: x.deadline, skip: true, lines: [{ label: '', text: '見送り' }] };
       const byType = new Map();
       for (const y of x.list) if (y.bet_type !== 'skip' && y.combo) { if (!byType.has(y.bet_type)) byType.set(y.bet_type, []); byType.get(y.bet_type).push(y.combo); }
       const lines = [...byType.entries()].sort((a, b) => BET_ORDER.indexOf(a[0]) - BET_ORDER.indexOf(b[0])).map(([t, cs]) => ({ bt: t, label: ja[t] || t, n: new Set(cs).size, text: formatBets(t, cs) }));   // 第39版：点数 n

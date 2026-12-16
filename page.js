@@ -1,4 +1,4 @@
-// ホワイトペーパー page.js 第63版（2026-12-16）  ※第63版：表示名を「万気配」に、帯の名前を 堅い／標準／万気配有／万気配大／万気配特大 に（旧名は読み替え）  ※第62版：荒気配のバー（考察と買い目の下、鍵の外）  ※第61版（2026-12-12）  ※第61版：開いた直後に文字が画面の上の真ん中に来るよう、表示の幅を紙の幅だけで決める  ※第60版（2026-12-11）  ※第60版：中継の窓はピンチ・ズーム・スクロールの途中は動かさず、止まってから元の大きさ・位置へ戻す。大きさは右下を動かしたときだけ変わる  ※第59版（2026-12-11）  ※第59版：ボタンは「ライブ中継 ▷」、上下は大見出しの真ん中に  ※第58版（2026-12-11）  ※第58版：ライブ中継のボタンの右端を下線の右端に揃える（見出しと重なるときは見出しのすぐ右）。中継の窓を画面に固定して毎フレーム位置を合わせ、スクロールでのカクつきを減らす  ※第57版（2026-12-11）  ※第57版：ライブ中継のボタンを大見出しのすぐ右に（大見出しが大きいと重なっていた）  ※第56版（2026-12-11）  ※第56版：今日の帯の大見出しの右に「ライブ中継 を見る ▷」、押すと動かせる窓で YouTube の中継  ※第55版（2026-12-11）  ※第55版：外れでも払戻（濃い灰色のバッジと黒字の額）  ※第54版（2026-12-11）  ※第54版：同じレースの結果の解説が2本以上あれば、いちばん新しい1本だけ出す  ※第53版（2026-12-11）  ※第53版：○×の高さをレース番号の字の真ん中より約1px上に  ※第52版（2026-12-10）  ※第52版：大見出し（黒い帯の見出し）の大きさの上限を、いちばん広い帯の幅で決める（第47版で行に分けてから、今日の帯が狭いと小さくなっていた）  ※第50版：バッジの中は「払戻」、額はバッジの右に朱色の文字で  ※第49版：外れの×を太線に  ※第48版：○×はレースの見出しの1行目の右、元の場所に的中の払戻を朱色の角丸に白字で  ※第47版：前の日の天気・ニュースはその日の帯と同じ行の左に  ※第46版：段への吸着を戻す（ボートのレースごとの行のセルも対象に）、効く範囲を広げる  ※第45版：競輪の帯は前の形（コメント2列→考察→結果）に戻す。コメントの見せ方（黒地のR・着順の四角）はそのまま  ※第44版：着順の案内と四角の列を px でそろえる（文字の大きさの違いでずれていた）  ※第43版：帯の列の位置を明示（結果一覧が左に来ていた）  ※第42版：着順の四角は競輪＝前の日すべて（間隔を詰める）、ボート＝前日だけ  ※第41版：帯の中をレースごとの行に（コメントと考察の見出しの高さをそろえる）、コメントのレース番号を黒地白字、前の日の着順の四角  ※第40版：選手コメントは本文と加筆分をまとめて車番順・同じ形で  ※第39版：開催の枠から（初日）などを外した  ※第38版：曜日とグレードの間にスペース  ※第37版：開催の枠「12/10(木)F2小田原競輪（初日）」「［モーニング］直近締切…」  ※第36版：開催の枠の「全○R」を外した  ※第35版：開催の枠の上端を今日の帯の見出しの上端に合わせる（倍率が変わっても）、枠線5px・文字20px、曜日、「直近締切」  ※第34版：帯の見出しを「12/10 G3 …」に、左の列の上に開催の枠  ※第33版：朱色の文字を一段太く（本文300→400、数字400→500）  ※第32版：朱色（［朱］、競走得点の上位5人、的中の払戻）、○×を少し右下へ  ※第31版：左の列は帯の中身と同じ高さから、前の日の天気・ニュース・コメントの見出しに日、終了分の見出しの文字は灰色、ヘッダーを上へ  ※第30版：帯の見出しを小さく（引き 約16px・寄り 23px）  ※第29版：的中の印を #D62B26 の図形に（○／二重丸 4,000円以上／三重丸 10,000円以上、払戻の合計で）  ※第28版：左の情報の列＋右の日ごとの帯（新しい日が上、黒い区切り線と見出し、見出しは倍率で大きさを変える）  ※第27版：返還艇・欠車と返還額を結果の行に、全部返還は×を付けない  ※第26版：競輪のコメントの右の列には大見出しを出さない、コメントのレース番号を18px  ※第25版：選手コメントはボート1列・競輪2列  ※第24版：「終了　結果 1-5-3 ×」、○×を18pxに  ※第23版：同じレースの考察は新しい1本だけ出す  ※第22版：的中の印は2行目の着順の右（的中なら払戻額も）、決まり手と買い目の下の払戻は出さない  ※第21版：考察と買い目のレースの見出しを2段に（「○R　S級 初日特選」太字・○R は20px／「投票締切 H:MM　終了　1-4-3 逃げ」）  ※第20版：締切後の取り消し線・「終了」・結果と払戻・的中の印（朱色の○／×）、1日の全レース後に「○月○日 初日 結果」の列、考察と買い目は1日分を1列に  ※第19版：情報の列の並び（水面・バンク情報→天気→出場選手→ニュース等）、選手コメントは単独の列、買い目の式の右に（○点）  ※第18版：考察と買い目・買い目の「○R」を 18px に（共通）  ※第17版：「（H:MM加筆済み）」は天気の行だけに付ける  ※第16版：考察の本文は太字にせず、本文に書かれた買い目の行は出さない  ※第15版：考察の見出しの全角数字・「レース」も読む  ※旧：第14版（2026-12-09）  ※第14版：考察と買い目をレースごとに組にし、その日の情報（コメント・天気・ニュース）の右の列から大見出し「考察と買い目」で並べる  ※第13版：買い目はレースごとに段を分け「○R 投票締切 H:MM」（○R と時刻は中太）、式ごとに1行で圧縮表記  ※第12版：記録した買い目（wp_bets）を日ごとの「買い目」として出す（解除前は黒塗り。中身は HTML に入れない）  ※第11版：前の版で作ったコメント記事の見出し（「選手コメント（前検日）」など）も新しい呼び方で出す  ※第10版：出場選手を3列に（得点の高い順に左上から下へ、次の列へ）  ※第9版：コンテンツの大見出し（バンク情報・出場選手・選手コメントなど）はいつも出し、大見出しだけ下線。選手コメントは大見出し「前検日選手コメント」等の下にレースごとの「1R」。競走得点の小数点以下をさらに小さく  ※第8版：バンク情報の下に「出場選手」（級ごとの中見出し、名前の右に競走得点を小さく、2列で縦に並べる）  ※第7版：冒頭に場の基本情報（バンク情報／水面情報。開くたびにその時点の値で作り、保存しない。ボンバイエ指示の統一事項）  ※第6版：①車番と選手名を少し太く（500。選手コメントの行は自動、ほかの記事は［太］…［／太］）②文字量が多いときは、開いた直後の引きを強くし、紙の周りの白い余白も見えるようにする（ボンバイエ指示）  ※第5版：ズームの吸着（読める倍率の近くで指を離すと、近い段が画面の中央に収まるよう横位置を合わせる）  ※第4版：書体を Noto Sans Mono（英数字）＋Noto Sans JP（日本語）に（「Noto Sans Mono JP」は配布されておらず読み込めていなかった）。og:image  ※第3版：加筆の行（行ごとに加筆時刻）  ※第2版：アイコンの指定
+// ホワイトペーパー page.js 第64版（2026-12-16）  ※第64版：レースの区分（勝負・注目）と黒塗りの決まり（勝負は考察も全文、万気配のバーは結果まで、見送りは黒塗りなし）、万気配の答え合わせ  ※第63版：表示名を「万気配」に、帯の名前を 堅い／標準／万気配有／万気配大／万気配特大 に（旧名は読み替え）  ※第62版：荒気配のバー（考察と買い目の下、鍵の外）  ※第61版（2026-12-12）  ※第61版：開いた直後に文字が画面の上の真ん中に来るよう、表示の幅を紙の幅だけで決める  ※第60版（2026-12-11）  ※第60版：中継の窓はピンチ・ズーム・スクロールの途中は動かさず、止まってから元の大きさ・位置へ戻す。大きさは右下を動かしたときだけ変わる  ※第59版（2026-12-11）  ※第59版：ボタンは「ライブ中継 ▷」、上下は大見出しの真ん中に  ※第58版（2026-12-11）  ※第58版：ライブ中継のボタンの右端を下線の右端に揃える（見出しと重なるときは見出しのすぐ右）。中継の窓を画面に固定して毎フレーム位置を合わせ、スクロールでのカクつきを減らす  ※第57版（2026-12-11）  ※第57版：ライブ中継のボタンを大見出しのすぐ右に（大見出しが大きいと重なっていた）  ※第56版（2026-12-11）  ※第56版：今日の帯の大見出しの右に「ライブ中継 を見る ▷」、押すと動かせる窓で YouTube の中継  ※第55版（2026-12-11）  ※第55版：外れでも払戻（濃い灰色のバッジと黒字の額）  ※第54版（2026-12-11）  ※第54版：同じレースの結果の解説が2本以上あれば、いちばん新しい1本だけ出す  ※第53版（2026-12-11）  ※第53版：○×の高さをレース番号の字の真ん中より約1px上に  ※第52版（2026-12-10）  ※第52版：大見出し（黒い帯の見出し）の大きさの上限を、いちばん広い帯の幅で決める（第47版で行に分けてから、今日の帯が狭いと小さくなっていた）  ※第50版：バッジの中は「払戻」、額はバッジの右に朱色の文字で  ※第49版：外れの×を太線に  ※第48版：○×はレースの見出しの1行目の右、元の場所に的中の払戻を朱色の角丸に白字で  ※第47版：前の日の天気・ニュースはその日の帯と同じ行の左に  ※第46版：段への吸着を戻す（ボートのレースごとの行のセルも対象に）、効く範囲を広げる  ※第45版：競輪の帯は前の形（コメント2列→考察→結果）に戻す。コメントの見せ方（黒地のR・着順の四角）はそのまま  ※第44版：着順の案内と四角の列を px でそろえる（文字の大きさの違いでずれていた）  ※第43版：帯の列の位置を明示（結果一覧が左に来ていた）  ※第42版：着順の四角は競輪＝前の日すべて（間隔を詰める）、ボート＝前日だけ  ※第41版：帯の中をレースごとの行に（コメントと考察の見出しの高さをそろえる）、コメントのレース番号を黒地白字、前の日の着順の四角  ※第40版：選手コメントは本文と加筆分をまとめて車番順・同じ形で  ※第39版：開催の枠から（初日）などを外した  ※第38版：曜日とグレードの間にスペース  ※第37版：開催の枠「12/10(木)F2小田原競輪（初日）」「［モーニング］直近締切…」  ※第36版：開催の枠の「全○R」を外した  ※第35版：開催の枠の上端を今日の帯の見出しの上端に合わせる（倍率が変わっても）、枠線5px・文字20px、曜日、「直近締切」  ※第34版：帯の見出しを「12/10 G3 …」に、左の列の上に開催の枠  ※第33版：朱色の文字を一段太く（本文300→400、数字400→500）  ※第32版：朱色（［朱］、競走得点の上位5人、的中の払戻）、○×を少し右下へ  ※第31版：左の列は帯の中身と同じ高さから、前の日の天気・ニュース・コメントの見出しに日、終了分の見出しの文字は灰色、ヘッダーを上へ  ※第30版：帯の見出しを小さく（引き 約16px・寄り 23px）  ※第29版：的中の印を #D62B26 の図形に（○／二重丸 4,000円以上／三重丸 10,000円以上、払戻の合計で）  ※第28版：左の情報の列＋右の日ごとの帯（新しい日が上、黒い区切り線と見出し、見出しは倍率で大きさを変える）  ※第27版：返還艇・欠車と返還額を結果の行に、全部返還は×を付けない  ※第26版：競輪のコメントの右の列には大見出しを出さない、コメントのレース番号を18px  ※第25版：選手コメントはボート1列・競輪2列  ※第24版：「終了　結果 1-5-3 ×」、○×を18pxに  ※第23版：同じレースの考察は新しい1本だけ出す  ※第22版：的中の印は2行目の着順の右（的中なら払戻額も）、決まり手と買い目の下の払戻は出さない  ※第21版：考察と買い目のレースの見出しを2段に（「○R　S級 初日特選」太字・○R は20px／「投票締切 H:MM　終了　1-4-3 逃げ」）  ※第20版：締切後の取り消し線・「終了」・結果と払戻・的中の印（朱色の○／×）、1日の全レース後に「○月○日 初日 結果」の列、考察と買い目は1日分を1列に  ※第19版：情報の列の並び（水面・バンク情報→天気→出場選手→ニュース等）、選手コメントは単独の列、買い目の式の右に（○点）  ※第18版：考察と買い目・買い目の「○R」を 18px に（共通）  ※第17版：「（H:MM加筆済み）」は天気の行だけに付ける  ※第16版：考察の本文は太字にせず、本文に書かれた買い目の行は出さない  ※第15版：考察の見出しの全角数字・「レース」も読む  ※旧：第14版（2026-12-09）  ※第14版：考察と買い目をレースごとに組にし、その日の情報（コメント・天気・ニュース）の右の列から大見出し「考察と買い目」で並べる  ※第13版：買い目はレースごとに段を分け「○R 投票締切 H:MM」（○R と時刻は中太）、式ごとに1行で圧縮表記  ※第12版：記録した買い目（wp_bets）を日ごとの「買い目」として出す（解除前は黒塗り。中身は HTML に入れない）  ※第11版：前の版で作ったコメント記事の見出し（「選手コメント（前検日）」など）も新しい呼び方で出す  ※第10版：出場選手を3列に（得点の高い順に左上から下へ、次の列へ）  ※第9版：コンテンツの大見出し（バンク情報・出場選手・選手コメントなど）はいつも出し、大見出しだけ下線。選手コメントは大見出し「前検日選手コメント」等の下にレースごとの「1R」。競走得点の小数点以下をさらに小さく  ※第8版：バンク情報の下に「出場選手」（級ごとの中見出し、名前の右に競走得点を小さく、2列で縦に並べる）  ※第7版：冒頭に場の基本情報（バンク情報／水面情報。開くたびにその時点の値で作り、保存しない。ボンバイエ指示の統一事項）  ※第6版：①車番と選手名を少し太く（500。選手コメントの行は自動、ほかの記事は［太］…［／太］）②文字量が多いときは、開いた直後の引きを強くし、紙の周りの白い余白も見えるようにする（ボンバイエ指示）  ※第5版：ズームの吸着（読める倍率の近くで指を離すと、近い段が画面の中央に収まるよう横位置を合わせる）  ※第4版：書体を Noto Sans Mono（英数字）＋Noto Sans JP（日本語）に（「Noto Sans Mono JP」は配布されておらず読み込めていなかった）。og:image  ※第3版：加筆の行（行ごとに加筆時刻）  ※第2版：アイコンの指定
 // 開催ページ（表のページ）の HTML を作る。白背景・文字だけ・等幅。
 //   ・黒塗りの中身は、解除されていない人には HTML に入れない（長さだけ合わせた伏せ字を置く）
 //   ・ページの変更は加筆だけ。記事ごとに、公開後に足したものは「H:MM（加筆済み）」を付ける
@@ -189,9 +189,18 @@ export function renderPage(p) {
   // 2026-12-13（荒気配の表示指示書・競輪版とボート版）：考察と買い目の下に、万車券（万舟）になる確率のバー。値は買い目の attrs（生成側で計算）。鍵の外（黒塗りにしない）。
   //   競輪：軸10〜60%、帯の境 20/30/40/50。ボート：軸5〜30%、帯の境 10/15/20/25。見出し「万気配 35%　万気配有（上位2割強）」（2026-12-16：指数の表示名も万気配に）。注記はページの最初のバーの下に1回だけ
   let araNote = false;
-  const araHtml = (r) => {
+  const araHtml = (r, race) => {
     if (!r || !Number.isFinite(r.pct)) return '';
     const boat = page.sport === 'boat';
+    // 2026-12-16（浩市・ボンバイエの決定）：解除前は、見送り以外のレースのバーを黒塗り（値は HTML に入れない）。結果が出たら答え合わせとして全員に見せ、万車券（万舟）が出たかを添える
+    const res = race && race.result && !race.result.cancelled ? race.result : null;
+    if (!unlocked && !(race && race.skip) && !res) {
+      const note0 = araNote ? '' : `<p class="ara-n">万気配は、${boat ? '万舟' : '万車券'}（3連単払戻¥10,000以上）になる確率。結果が出たら答え合わせとして表示。</p>`;
+      araNote = true;
+      return `<div class="ara"><p class="ara-h">万気配 <span class="redact">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span></p><div class="ara-x"></div>${note0}</div>`;
+    }
+    const tri = res && res.pays ? res.pays.find((x) => x.bet_type === 'trifecta' && x.payout_yen) : null;
+    const ans = tri ? `<p class="ara-a">${boat ? '万舟' : '万車券'} ${tri.payout_yen >= 10000 ? '<b>出た</b>' : '出ず'}（3連単 ${numWrap(tri.payout_yen.toLocaleString('ja-JP'))}円）</p>` : '';
     const lo = boat ? 5 : 10, hi = boat ? 30 : 60, step = (hi - lo) / 5;
     // 2026-12-16：帯の名前を万気配の系に（荒気配は万車券・万舟が出る確率で、配当の大きさではないため）。前に送られた旧名は読み替える
     const bands = ['堅い', '標準', '万気配有', '万気配大', '万気配特大'];
@@ -205,7 +214,7 @@ export function renderPage(p) {
     araNote = true;
     return `<div class="ara"><p class="ara-h">万気配 <b>${Math.round(r.pct)}%</b>　${esc(bands[on])}${r.rel ? '（' + esc(r.rel) + '）' : ''}</p>`
       + `<div class="ara-w"><div class="ara-b">${bands.map((b, i) => `<i class="s${i + 1}${i === on ? ' on' : ''}"></i>`).join('')}</div><span class="ara-d" style="left:${left}%"></span></div>`
-      + `<div class="ara-l">${bands.map((b, i) => `<span${i === on ? ' class="on"' : ''}>${b}</span>`).join('')}</div><div class="ara-t">${ticks}</div>${note}</div>`;
+      + `<div class="ara-l">${bands.map((b, i) => `<span${i === on ? ' class="on"' : ''}>${b}</span>`).join('')}</div><div class="ara-t">${ticks}</div>${ans}${note}</div>`;
   };
   const LIVE_BTN = '<button type="button" class="lvb" id="lvb">ライブ中継 ▷</button>';
   const { page, articles, secrets, unlocked, faxLeft, opsCode, ogImage } = p;
@@ -224,7 +233,7 @@ export function renderPage(p) {
     if (!predMap.has(k)) predMap.set(k, { id: `r${d}_${n}`, day_no: d, kind: 'predrace', pred: true, race_no: n, deadline: bt.deadlines[k] || null, lines: null, notes: [], created_at: 0 });
     return predMap.get(k);
   };
-  for (const d of bt.days) for (const r of d.races) getRace(d.day_no, r.race_no).lines = r.lines;
+  for (const d of bt.days) for (const r of d.races) { const g = getRace(d.day_no, r.race_no); g.lines = r.lines; g.skip = !!r.skip; }
   const rest = [];
   const resArt = new Map();      // 第20版：リトルのレース結果の解説（kind=result、見出し「○R」）
   for (const a of articles) {
@@ -236,7 +245,7 @@ export function renderPage(p) {
   }
   const preds = [...predMap.values()].sort((a, b) => a.day_no - b.day_no || a.race_no - b.race_no);
   const tNow = Math.floor(Date.now() / 1000);
-  for (const x of preds) { const k = x.day_no + '|' + x.race_no; x.label = (bt.rlabel || {})[k] || ''; x.dl = (bt.dlTs || {})[k] || null; x.result = (bt.results || {})[k] || null; x.mark = (bt.mark || {})[k] || null; x.hitYen = (bt.hitYen || {})[k] || 0; x.voidYen = (bt.voidYen || {})[k] || 0; x.ara = (bt.ara || {})[k] || null; }
+  for (const x of preds) { const k = x.day_no + '|' + x.race_no; x.label = (bt.rlabel || {})[k] || ''; x.dl = (bt.dlTs || {})[k] || null; x.result = (bt.results || {})[k] || null; x.mark = (bt.mark || {})[k] || null; x.hitYen = (bt.hitYen || {})[k] || 0; x.voidYen = (bt.voidYen || {})[k] || 0; x.ara = (bt.ara || {})[k] || null; x.tier = (bt.tier || {})[k] || null; }
   // 第20版：1日の全レースの結果がそろったら、その日の「結果」の列（レースごと）
   const resDays = [];
   for (const [d, n] of Object.entries(bt.dayRaces || {})) {
@@ -391,10 +400,18 @@ export function renderPage(p) {
       const vs = a.result && a.result.voids && a.result.voids.length ? `　${page.sport === 'keirin' ? '欠車' : '返還艇'} ${numWrap(a.result.voids.join('・'))}` : '';
       const vy = a.voidYen ? `　返還 ${numWrap(yen(a.voidYen))}` : '';
       const rres = a.result ? (a.result.cancelled ? `　中止${vy}` : `　終了　結果 ${numWrap(esc(a.result.order.join('-')))}${vs}${mk2}${vy}`) : '';
-      const head = `<p class="rh"><b class="rt"><span class="rn">${a.race_no}R</span>${a.label ? '　' + esc(a.label) : ''}</b>${mk1}<br>${closed ? `<s>${dlTxt}</s>` : dlTxt}${rres}${added}</p>`;
-      const notes = a.notes.map((n) => { const sec = secrets.get(n.id) || new Map(); return renderBody(predBody(n.body, sec), sec, unlocked, n.kind); }).join('');
-      const bl = a.lines && a.lines.length ? `<p class="bt">${a.lines.map((l) => (l.label ? esc(l.label) + (l.n ? `<span class="pt">（${l.n}点）</span>` : '') + ' ' : '') + (unlocked ? numWrap(esc(l.text)) : red(l.text))).join('<br>')}</p>` : '';
-      return `<article id="a${a.id}">${big}${head}${notes}${bl}${araHtml(a.ara)}</article>`;
+      const head = `<p class="rh"><b class="rt"><span class="rn">${a.race_no}R</span>${a.label ? '　' + esc(a.label) : ''}${a.tier === '勝負' || a.tier === '注目' ? '　' + a.tier + 'レース' : ''}</b>${mk1}<br>${closed ? `<s>${dlTxt}</s>` : dlTxt}${rres}${added}</p>`;
+      // 2026-12-16（浩市・ボンバイエの決定）：勝負レースは、解除前は考察を全文黒塗り（サイト側で。中身は HTML に入れない）。見送りは黒塗りしない
+      const allBlack = !unlocked && a.tier === '勝負' && !a.skip;
+      const notes = a.notes.map((n) => {
+        const sec = secrets.get(n.id) || new Map();
+        const body = predBody(n.body, sec);
+        if (allBlack) return body.split(/\n{2,}/).map((pp) => '<p>' + red(pp.replace(/⟦(\d+)⟧/g, (m, i) => sec.get(Number(i)) || '').replace(/［／?[^］]*］/g, '')) + '</p>').join('');
+        return renderBody(body, sec, unlocked, n.kind);
+      }).join('');
+      // 見送りは「見送り」を黒塗りしない（note の雛形どおり）。買い目は結果のあとも解除前は黒塗り
+      const bl = a.lines && a.lines.length ? `<p class="bt">${a.lines.map((l) => (l.label ? esc(l.label) + (l.n ? `<span class="pt">（${l.n}点）</span>` : '') + ' ' : '') + (unlocked || a.skip ? numWrap(esc(l.text)) : red(l.text))).join('<br>')}</p>` : '';
+      return `<article id="a${a.id}">${big}${head}${notes}${bl}${araHtml(a.ara, a)}</article>`;
     }
     if (a.kind === 'resrace') {
       const big = prev && prev.kind === 'resrace' ? '' : H2(dayTitle(a.day_no) + ' 結果');
@@ -580,6 +597,8 @@ body{min-width:${viewW}px}
 .ara-l{display:flex;font-size:11px;color:#888;margin-top:4px;line-height:1.4}.ara-l span{flex:1;text-align:center}.ara-l span.on{color:#111;font-weight:600}
 .ara-t{position:relative;font-size:10px;color:#999;height:14px;line-height:1.4}.ara-t span{position:absolute;transform:translateX(-50%)}.ara-t span:first-child{transform:none}.ara-t span:last-child{transform:translateX(-100%)}
 .ara-n{font-size:11px;color:#777;margin:2px 0 0;line-height:1.6}
+.ara-x{height:16px;background:#111;margin-top:2px}
+.ara-a{font-size:13px;margin:4px 0 0}.ara-a b{font-weight:600;color:#D62B26}
 .lvb{position:absolute;left:100%;margin-left:.5em;top:50%;transform:translateY(-50%);letter-spacing:0;background:#D62B26;color:#fff;border:0;border-radius:6px;font:inherit;font-weight:600;font-size:max(15px,.42em);line-height:1;padding:.5em .8em;cursor:pointer;-webkit-tap-highlight-color:transparent;white-space:nowrap}
 .lvw{position:fixed;left:0;top:0;transform-origin:0 0;will-change:transform;z-index:50;background:#000;box-shadow:0 2px 14px rgba(0,0,0,.35);touch-action:none}
 .lvw .lvh{display:flex;align-items:center;background:#111;color:#fff;height:34px;padding:0 0 0 10px;font-size:13px;cursor:move;user-select:none;-webkit-user-select:none}

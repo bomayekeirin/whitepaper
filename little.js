@@ -24,6 +24,23 @@ function meetingOf(p) {
   };
 }
 
+// 2026-12-16（浩市・ボンバイエの決定）：有料 note の値段（開催通し）とコード。浩市が有料 note を書くため
+//   グレード開催（競輪 GP・G1・G2・G3、ボート SG・PG1・G1・G2・G3）＝450円、モーニング・ミッドナイトの競輪＝250円、それ以外＝340円
+export function notePrice(p) {
+  const g = String(p.grade || '').toUpperCase();
+  if (['GP', 'G1', 'G2', 'G3', 'SG', 'PG1'].includes(g)) return 450;
+  if (p.sport === 'keirin' && (p.slot === 'morning' || p.slot === 'midnight')) return 250;
+  return 340;
+}
+async function paidNote(env, p) {
+  const t = now();
+  const c = await env.DB.prepare('SELECT code, valid_until FROM wp_codes WHERE page_id = ? AND valid_from <= ? AND valid_until > ? ORDER BY id DESC LIMIT 1').bind(p.id, t, t).first();
+  const fa = await env.DB.prepare("SELECT value FROM wp_settings WHERE name = 'free_all'").first();
+  const free = p.free === 1 || !!(fa && fa.value === '1');
+  return { price: notePrice(p), code: c ? c.code : null, code_valid_until: c ? c.valid_until : null, url: 'https://wpboatkeirin.tokyo/p/' + p.id,
+    free, note: free ? '無料の開催（または一括無料公開中）。有料 note は出さない' : null };
+}
+
 // ---------------------------------------------------------------------
 // 一覧
 // ---------------------------------------------------------------------
@@ -33,7 +50,7 @@ export async function littleMeetings(env, date) {
   const out = [];
   for (const p of pages) {
     const ready = await readiness(env, p, date);
-    out.push({ ...meetingOf(p), day_no: date < p.start_date ? 0 : Math.round((Date.parse(date) - Date.parse(p.start_date)) / 86400000) + 1, ready });
+    out.push({ ...meetingOf(p), paid_note: await paidNote(env, p), day_no: date < p.start_date ? 0 : Math.round((Date.parse(date) - Date.parse(p.start_date)) / 86400000) + 1, ready });
   }
   return { ok: true, version: BUNDLE_VERSION, date, generated_at: now(), meetings: out };
 }
@@ -89,7 +106,7 @@ export async function littleMeeting(env, page, date) {
   const bq = date ? env.DB.prepare('SELECT race_date, race_no, bet_type, combo, stake, pattern, attrs, status, payout_yen, return_yen, popularity, late, source, created_at FROM wp_bets WHERE page_id = ? AND race_date = ? ORDER BY race_date, race_no, id').bind(page.id, date)
     : env.DB.prepare('SELECT race_date, race_no, bet_type, combo, stake, pattern, attrs, status, payout_yen, return_yen, popularity, late, source, created_at FROM wp_bets WHERE page_id = ? ORDER BY race_date, race_no, id').bind(page.id);
   const bets = (await bq.all()).results.map((b) => ({ ...b, attrs: parse(b.attrs) }));
-  return { ok: true, version: BUNDLE_VERSION, generated_at: now(), meeting: meetingOf(page), ...extra, days, bets, notes: { ...NOTES[page.sport], venue: 'venue.info＝場の基本情報（競輪：周長・見なし直線・カント・幅員・最高上がり・決まり手〈競輪ネット＠なび、集計期間の掲載なし〉・改修の記録。ボート：水質・干満差・レコード・公式の直近3か月のコース別入着率と決まり手）。venue.stats＝自前の DB の集計（競輪：3連単の平均配当・万車券率。ボート：進入コース別の1着率・決まり手・3連単の平均配当・万舟率）', bets: 'この開催で記録した買い目（/api/hook/bets・管理画面）。status：pending＝結果待ち、hit＝的中、miss＝不的中、void＝返還、skip＝見送り、unsupported＝照合できない式。return_yen は stake あたりの払戻' } };
+  return { ok: true, version: BUNDLE_VERSION, generated_at: now(), meeting: meetingOf(page), paid_note: await paidNote(env, page), ...extra, days, bets, notes: { ...NOTES[page.sport], venue: 'venue.info＝場の基本情報（競輪：周長・見なし直線・カント・幅員・最高上がり・決まり手〈競輪ネット＠なび、集計期間の掲載なし〉・改修の記録。ボート：水質・干満差・レコード・公式の直近3か月のコース別入着率と決まり手）。venue.stats＝自前の DB の集計（競輪：3連単の平均配当・万車券率。ボート：進入コース別の1着率・決まり手・3連単の平均配当・万舟率）', bets: 'この開催で記録した買い目（/api/hook/bets・管理画面）。status：pending＝結果待ち、hit＝的中、miss＝不的中、void＝返還、skip＝見送り、unsupported＝照合できない式。return_yen は stake あたりの払戻' } };
 }
 
 // 束の読み方（リトル向けの短い説明。束に毎回入れる）
