@@ -170,6 +170,8 @@ async function ensureSchema(env) {
   // 第46版：wp_articles.hidden＝1 なら開催ページに出さない（消さない。管理画面で戻せる）
   const acols = (await env.DB.prepare("SELECT name FROM pragma_table_info('wp_articles')").all()).results.map((c) => c.name);
   if (!acols.includes('hidden')) await env.DB.prepare('ALTER TABLE wp_articles ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0').run();
+  // 2026-12-17：wp_articles.players＝選手ニュースで取り上げた選手（[{id, name}] の JSON。写真と名前を出す）
+  if (!acols.includes('players')) await env.DB.prepare('ALTER TABLE wp_articles ADD COLUMN players TEXT').run();
   // 第6版：自動で作った競輪のページの開催名から、場名＋競輪とグレードの重なりを取り除く（第5版で作った分の手当て）
   const dup = (await env.DB.prepare("SELECT id, venue_name, meeting_name, grade FROM wp_pages WHERE sport = 'keirin' AND origin = 'auto' AND meeting_name LIKE venue_name || '競輪%'").all()).results;
   for (const r of dup) await env.DB.prepare('UPDATE wp_pages SET meeting_name = ? WHERE id = ?').bind(cleanKeirinName(r.meeting_name, r.venue_name, r.grade), r.id).run();
@@ -392,6 +394,9 @@ async function route(request, env, url, ctx) {
     if (!pg || pg.status === 'draft') return json({ state: 'none' }, 404);
     return json(await liveNow(env, pg), 200, { 'Cache-Control': 'no-store' });
   }
+  // 2026-12-17：選手ニュースの写真（/ph/k/登録番号6桁.jpg・/ph/b/登録番号4桁.jpg）
+  m = /^\/ph\/(k\/\d{6}|b\/\d{4})\.jpg$/.exec(path);
+  if (m && method === 'GET') return playerPhoto(request, env, ctx, m[1][0], m[1].slice(2));
   // サムネイル
   m = /^\/og\/([a-z0-9]{10})\/(\d{8})\.png$/.exec(path);
   if (m && method === 'GET') return ogImage(request, env, m[1], m[2], ctx);
@@ -472,7 +477,7 @@ async function pageView(request, env, id, ctx) {
   // 2026-12-13（ボンバイエ指示）：一括無料公開（設定 free_all）がオンなら、すべての開催を無料と同じに（黒塗りなし・コードの入力欄なし）
   const freeAll = (await getSetting(env, 'free_all')) === '1';
   const unlocked = admin || page.free === 1 || freeAll || (await unlockedFor(request, env, page));      // 第27版：無料の開催は全員に全部見せる
-  const articles = (await env.DB.prepare("SELECT id, day_no, kind, title, body, created_at FROM wp_articles WHERE page_id = ? AND IFNULL(kind, '') <> 'race_old' AND IFNULL(hidden, 0) = 0 ORDER BY id").bind(id).all()).results;
+  const articles = (await env.DB.prepare("SELECT id, day_no, kind, title, body, created_at, players FROM wp_articles WHERE page_id = ? AND IFNULL(kind, '') <> 'race_old' AND IFNULL(hidden, 0) = 0 ORDER BY id").bind(id).all()).results;
   const secrets = new Map();
   const lines = new Map();
   if (articles.length) {
@@ -491,7 +496,8 @@ async function pageView(request, env, id, ctx) {
   const venue = venueBlock(page.sport, page.venue_code, await venueStats(env, page.sport, page.venue_code));      // 第29版
   const players = await playersBlock(env, page);      // 第30版
   const bets = await pageBets(env, page);      // 第31版
-  const res = html(renderPage({ page, articles, secrets, lines, venue, players, bets, unlocked, today, venueLabel: venueFull(page), faxLeft, opsCode: opsHyphen(page.ops_code), ogImage: `https://wpboatkeirin.tokyo/og/${page.id}/${ogDay.replace(/-/g, '')}.png` }));
+  const photos = admin || (await getSetting(env, 'player_photos')) === '1';      // 2026-12-17：選手ニュースの写真
+  const res = html(renderPage({ page, articles, secrets, lines, venue, players, bets, unlocked, photos, today, venueLabel: venueFull(page), faxLeft, opsCode: opsHyphen(page.ops_code), ogImage: `https://wpboatkeirin.tokyo/og/${page.id}/${ogDay.replace(/-/g, '')}.png` }));
   // 計測（管理者の閲覧は数えない）
   if (!admin) {
     let vid = readCookie(request, VID_COOKIE);
@@ -679,6 +685,7 @@ async function adminRoute(request, env, url, p, method) {
     if (b && typeof b.off === 'boolean') await setSetting(env, 'auto_select_off', b.off ? '1' : '0');
     if (b && typeof b.auto_publish === 'boolean') await setSetting(env, 'auto_publish', b.auto_publish ? '1' : '0');
     if (b && typeof b.free_all === 'boolean') await setSetting(env, 'free_all', b.free_all ? '1' : '0');      // 2026-12-13：一括無料公開
+    if (b && typeof b.player_photos === 'boolean') await setSetting(env, 'player_photos', b.player_photos ? '1' : '0');      // 2026-12-17：選手ニュースの写真（許可を取るまでオフ）
     // 今ある自動の下書き（終了前）をまとめて公開
     if (b && b.publish_drafts === true) await env.DB.prepare("UPDATE wp_pages SET status = 'open', published_at = COALESCE(published_at, ?) WHERE origin = 'auto' AND status = 'draft' AND end_date >= ?").bind(now(), jstDate()).run();
     await adminLog(env, 'select_setting', null, b);
@@ -842,6 +849,46 @@ async function adminPageStatus(request, env, id) {
 
 // 記事の加筆。本文の ［黒］…［／黒］ を取り出して secrets に分ける（管理画面とリトルのフックで共通）
 const KINDS = ['info', 'news', 'race', 'result', 'weather', 'bank', 'important', 'comment', 'other'];
+// 2026-12-17（ボンバイエ指示）：選手ニュースの選手。players：[{id, name?}] か ["4320"]。id は競輪＝登録番号6桁、ボート＝登録番号4桁。5人まで
+//   名前が無ければこちらの出走表から引く。写真は /ph/（設定 player_photos がオン、または管理者のときだけ出す。使用の許可を取るまでオフ）
+async function articlePlayers(env, page, raw) {
+  if (raw == null) return null;
+  if (!Array.isArray(raw)) return { error: 'invalid_players' };
+  const out = [];
+  for (const x of raw.slice(0, 5)) {
+    const o = typeof x === 'object' && x ? x : { id: x };
+    let id = String(o.id == null ? '' : o.id).replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).trim();
+    if (page.sport === 'keirin' && /^\d{4,6}$/.test(id)) id = id.padStart(6, '0');
+    if (!(page.sport === 'keirin' ? /^\d{6}$/ : /^\d{4}$/).test(id)) return { error: 'invalid_player_id' };
+    let name = String(o.name || '').replace(/[\s\u3000]+/g, ' ').trim().slice(0, 20);
+    if (!name) {
+      const r = page.sport === 'keirin'
+        ? await env.DB.prepare('SELECT name FROM keirin_entries WHERE player_id = ? OR player_id = ? ORDER BY race_date DESC LIMIT 1').bind(id, String(Number(id))).first()
+        : await env.DB.prepare('SELECT name FROM boat_racers WHERE reg_no = ? LIMIT 1').bind(id).first();
+      name = r && r.name ? String(r.name).replace(/[\s\u3000]+/g, ' ').trim() : '';
+    }
+    out.push({ id, name });
+  }
+  return out.length ? out : null;
+}
+// 選手の写真（公式）。こちらで中継して7日しまっておく。設定 player_photos がオン、または管理者のときだけ
+async function playerPhoto(request, env, ctx, sport, id) {
+  if ((await getSetting(env, 'player_photos')) !== '1' && !(await isAdmin(request, env))) return new Response('', { status: 404 });
+  const src = sport === 'k' ? `https://keirin.jp/pc/dfw/portal/picture/sen${id.slice(0, 2)}/sen${id.slice(0, 4)}/${id}_00.jpg` : `https://www.boatrace.jp/racerphoto/${id}.jpg`;
+  const key = new Request('https://wpboatkeirin.tokyo/ph-cache/' + sport + '/' + id + '.jpg');
+  const cache = caches.default;
+  let res = await cache.match(key);
+  if (!res) {
+    const r = await fetch(src, { headers: { 'User-Agent': 'Mozilla/5.0' } });
+    if (!r.ok || !/^image\//.test(r.headers.get('content-type') || '')) return new Response('', { status: 404 });
+    res = new Response(await r.arrayBuffer(), { headers: { 'Content-Type': r.headers.get('content-type'), 'Cache-Control': 'public, max-age=604800' } });
+    ctx && ctx.waitUntil(cache.put(key, res.clone()));
+  }
+  const out = new Response(res.body, res);
+  out.headers.set('Cache-Control', 'private, max-age=86400');
+  out.headers.set('X-Robots-Tag', 'noindex');
+  return out;
+}
 async function appendArticle(env, page, b, source) {
   const day = Number(b.day_no);
   if (!Number.isInteger(day) || day < 0 || day > page.days) return { ok: false, error: 'invalid_day', status: 400 };
@@ -854,8 +901,10 @@ async function appendArticle(env, page, b, source) {
   body = body.replace(/［黒］([\s\S]*?)［／黒］/g, (all, inner) => { secrets.push(inner); return `⟦${secrets.length}⟧`; });
   if (/［黒］|［／黒］/.test(body)) return { ok: false, error: 'unclosed_redaction', status: 400 };
   const kind = KINDS.includes(b.kind) ? b.kind : 'other';
-  const r = await env.DB.prepare('INSERT INTO wp_articles (page_id, day_no, kind, title, body, created_at, source) VALUES (?,?,?,?,?,?,?) RETURNING id')
-    .bind(page.id, day, kind, title, body, now(), source).first();
+  const players = await articlePlayers(env, page, b.players);
+  if (players && players.error) return { ok: false, error: players.error, status: 400 };
+  const r = await env.DB.prepare('INSERT INTO wp_articles (page_id, day_no, kind, title, body, created_at, source, players) VALUES (?,?,?,?,?,?,?,?) RETURNING id')
+    .bind(page.id, day, kind, title, body, now(), source, players ? JSON.stringify(players) : null).first();
   if (secrets.length) await env.DB.batch(secrets.map((x, i) => env.DB.prepare('INSERT INTO wp_secrets (article_id, idx, text) VALUES (?, ?, ?)').bind(r.id, i + 1, x)));
   // 2026-12-11（ボンバイエ）：レース結果の解説（kind=result）を同じ日・同じレースで送り直したら、前の解説は自動で「出さない」にする（管理画面の「出す」で戻せる）
   if (kind === 'result' && title) {
