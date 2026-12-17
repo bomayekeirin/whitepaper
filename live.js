@@ -129,17 +129,47 @@ async function channelNow(env, cid) {
   return out;
 }
 
+// 2026-12-17（ボンバイエ決定）：ボートは YouTube に中継が無いとき、BOATRACE振興会の公式配信 BOATCAST を出す（全24場）
+//   再生画面 https://front.player.boatrace-cdn.jp/player/live?service=boatcast&stadium=14naruto&sourceType=mix&dvr=1
+//   配信の時間は /setting/live/<場>/setting.json の mix_live（start_at・end_at）。5分しまっておく
+export const BOATCAST = { '01': 'kiryu', '02': 'toda', '03': 'edogawa', '04': 'heiwajima', '05': 'tamagawa', '06': 'hamanako', '07': 'gamagori', '08': 'tokoname',
+  '09': 'tsu', '10': 'mikuni', '11': 'biwako', '12': 'suminoe', '13': 'amagasaki', '14': 'naruto', '15': 'marugame', '16': 'kojima', '17': 'miyajima', '18': 'tokuyama',
+  '19': 'shimonoseki', '20': 'wakamatsu', '21': 'ashiya', '22': 'fukuoka', '23': 'karatsu', '24': 'omura' };
+const BC_HOST = 'https://front.player.boatrace-cdn.jp';
+async function boatcastNow(env, code) {
+  if (!BOATCAST[code]) return { state: 'none' };
+  const slug = code + BOATCAST[code];
+  const t = now();
+  const key = 'bc_now:' + slug;
+  let c = null;
+  try { c = JSON.parse((await getSetting(env, key)) || 'null'); } catch (e) { c = null; }
+  if (!c || !(c.until > t)) {
+    let st = null, en = null;
+    try {
+      const r = await fetch(`${BC_HOST}/setting/live/${slug}/setting.json?t=${t}`, { headers: { 'User-Agent': 'Mozilla/5.0' } });
+      if (r.ok) { const j = await r.json(); const m = j && j.mix_live; if (m) { st = Math.floor(Date.parse(m.start_at) / 1000) || null; en = Math.floor(Date.parse(m.end_at) / 1000) || null; } }
+    } catch (e) { /* 取れなければ「無し」 */ }
+    c = { st, en, until: t + 300 };
+    await setSetting(env, key, JSON.stringify(c));
+  }
+  const url = `${BC_HOST}/player/live?service=boatcast&stadium=${slug}&sourceType=mix&dvr=1`;
+  if (c.st && c.en && t >= c.st && t < c.en) return { state: 'live', embed_url: url };
+  if (c.st && c.st > t && c.st - t < 12 * 3600) return { state: 'upcoming', start_at: c.st, embed_url: url };
+  return { state: 'none' };
+}
+
 export async function liveNow(env, page) {
   const chans = page.sport === 'boat' ? [...(BOAT_LIVE[page.venue_code] || []), JLC] : [KEIRIN_LIVE[page.venue_code]].filter(Boolean);
   const vname = String(page.venue_name || '').replace(/競輪(場)?$/, '');
   const base = { channel_id: chans[0] || null };
   if (!chans.length) return { state: 'none', reason: 'no_channel', ...base };
-  if (!env.YT_API_KEY) return { state: 'unknown', reason: 'no_key', ...base };
-  let best = null, upcoming = null;
-  for (const cid of chans) {
+  if (!env.YT_API_KEY && page.sport !== 'boat') return { state: 'unknown', reason: 'no_key', ...base };
+  let best = null, upcoming = null, unknown = null;
+  if (!env.YT_API_KEY) unknown = 'no_key';
+  for (const cid of unknown ? [] : chans) {
     if (!CHANNEL_RE.test(cid)) continue;
     const r = await channelNow(env, cid);
-    if (r.state === 'unknown') return { ...base, state: 'unknown', reason: r.reason };
+    if (r.state === 'unknown') { unknown = r.reason || 'unknown'; break; }
     // 2026-12-17（ボンバイエ指摘：鳴門のページが JLC の大村グランプリの番組の配信予定につながった）
     //   JLC は、題名に場の名前があり、かつレースの中継らしい題名（raceScore 2 以上）のものだけ。配信予定も同じ
     //   配信予定は12時間以内に始まるものだけ（先の開催の配信予定を出さない）。場のチャンネルの配信予定は、予想番組らしい題名（raceScore が負）を除く
@@ -157,6 +187,11 @@ export async function liveNow(env, page) {
     if (best && best.score >= 2) break;      // 中継らしい放送中が見つかったら、それ以上は調べない
   }
   if (best) return { state: 'live', video_id: best.video_id, title: best.title, channel_id: best.channel_id };
+  // ボート：YouTube に放送中が無ければ BOATCAST
+  const bc = page.sport === 'boat' ? await boatcastNow(env, page.venue_code) : { state: 'none' };
+  if (bc.state === 'live') return { state: 'live', source: 'boatcast', embed_url: bc.embed_url, ...base };
+  if (unknown) return { ...base, state: 'unknown', reason: unknown };
   if (upcoming) return { state: 'upcoming', video_id: upcoming.video_id, title: upcoming.title, start_at: upcoming.start_at, channel_id: upcoming.channel_id };
+  if (bc.state === 'upcoming') return { state: 'upcoming', source: 'boatcast', start_at: bc.start_at, embed_url: bc.embed_url, ...base };
   return { state: 'none', ...base };
 }
