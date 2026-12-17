@@ -159,6 +159,13 @@ async function boatcastNow(env, code) {
 }
 
 export async function liveNow(env, page) {
+  // 2026-12-17（ボンバイエ決定）：ボートは全24場とも BOATCAST だけ（YouTube は見ない。番組や別の場の配信を拾わない・YouTube の上限を使わない）
+  if (page.sport === 'boat') {
+    const bc = await boatcastNow(env, page.venue_code);
+    if (bc.state === 'live') return { state: 'live', source: 'boatcast', embed_url: bc.embed_url };
+    if (bc.state === 'upcoming') return { state: 'upcoming', source: 'boatcast', start_at: bc.start_at, embed_url: bc.embed_url };
+    return { state: 'none', source: 'boatcast' };
+  }
   const chans = page.sport === 'boat' ? [...(BOAT_LIVE[page.venue_code] || []), JLC] : [KEIRIN_LIVE[page.venue_code]].filter(Boolean);
   const vname = String(page.venue_name || '').replace(/競輪(場)?$/, '');
   const base = { channel_id: chans[0] || null };
