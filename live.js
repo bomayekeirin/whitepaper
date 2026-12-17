@@ -1,3 +1,4 @@
+// 2026-12-17：JLC は題名に場の名前とレースの中継らしい語があるものだけ（配信予定も）。配信予定は12時間以内・予想番組らしい題名を除く。配信予定は近い順に5つ覚える
 // ホワイトペーパー live.js 第1版（2026-12-11）
 // 開催ページの「ライブ中継 を見る」（ボンバイエ指示・共通）。その場の YouTube の中継の、いま放送中の動画を割り出して返す
 //   GET /api/live/<ページID> → { state: live|upcoming|none|unknown, video_id, channel_id, title, start_at }
@@ -120,7 +121,8 @@ async function channelNow(env, cid) {
     up.sort((a, b) => a.st - b.st);
     // 放送中は全部覚える（JLC のように1つのチャンネルで何場も流す所があるため。選ぶのは liveNow）
     if (live.length) out = { state: 'live', lives: live.map((x) => ({ id: x.id, title: x.title })) };
-    else if (up.length) out = { state: up[0].st - t < SOON ? 'upcoming' : 'upcoming_far', video_id: up[0].id, title: up[0].title, start_at: up[0].st };
+    // 2026-12-17：配信予定も近い順に5つまで覚える（いちばん近いのが番組で、レースの中継がその後ということがあるため。選ぶのは liveNow）
+    else if (up.length) out = { state: up[0].st - t < SOON ? 'upcoming' : 'upcoming_far', video_id: up[0].id, title: up[0].title, start_at: up[0].st, ups: up.slice(0, 5) };
   }
   out.until = t + (TTL[out.state] || 120);
   await setSetting(env, key, JSON.stringify(out));
@@ -138,12 +140,20 @@ export async function liveNow(env, page) {
     if (!CHANNEL_RE.test(cid)) continue;
     const r = await channelNow(env, cid);
     if (r.state === 'unknown') return { ...base, state: 'unknown', reason: r.reason };
+    // 2026-12-17（ボンバイエ指摘：鳴門のページが JLC の大村グランプリの番組の配信予定につながった）
+    //   JLC は、題名に場の名前があり、かつレースの中継らしい題名（raceScore 2 以上）のものだけ。配信予定も同じ
+    //   配信予定は12時間以内に始まるものだけ（先の開催の配信予定を出さない）。場のチャンネルの配信予定は、予想番組らしい題名（raceScore が負）を除く
+    const okJ = (x) => cid !== JLC || (x.title.includes(vname) && raceScore(x.title, vname) >= 2);
     for (const x of r.lives || []) {
-      if (cid === JLC && !x.title.includes(vname)) continue;      // JLC は全場の中継が並ぶので、題名に場の名前があるものだけ
+      if (!okJ(x)) continue;
       const sc = raceScore(x.title, vname);
       if (!best || sc > best.score) best = { video_id: x.id, title: x.title, score: sc, channel_id: cid };
     }
-    if ((r.state === 'upcoming' || r.state === 'upcoming_far') && !upcoming) upcoming = { ...r, channel_id: cid };
+    if ((r.state === 'upcoming' || r.state === 'upcoming_far') && !upcoming) {
+      const list = r.ups || [{ id: r.video_id, title: r.title, st: r.start_at }];
+      const u = list.find((x) => okJ(x) && raceScore(x.title, vname) >= 0 && x.st - now() < 12 * 3600);
+      if (u) upcoming = { video_id: u.id, title: u.title, start_at: u.st, channel_id: cid };
+    }
     if (best && best.score >= 2) break;      // 中継らしい放送中が見つかったら、それ以上は調べない
   }
   if (best) return { state: 'live', video_id: best.video_id, title: best.title, channel_id: best.channel_id };
