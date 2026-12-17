@@ -6,6 +6,7 @@
 //     ・同じ帯に候補が複数あれば、グレードが上のもの。同じグレードなら1Rが早いもの
 //     ・通している開催が続いている帯では選ばない。ただし、その開催が当日か翌日で終わるなら選ぶ（重なりは許容）
 //     ・候補が無い日は、その帯は空く（例外的な空白は許容）
+//     ・2026-12-17：グレードレースは例外。帯の重なりに関係なく、途中の日程からでも必ず作る（gradeTick）
 //   いつ：日本時間 18〜23時に翌日分、5〜10時に当日分（取りこぼしの拾い直し）。同じ日・競技・帯は一度決めたら決め直さない
 //   作ったページは下書き。コードも発行する（公開は手動。後で自動公開に切り替える：設定 auto_publish）
 
@@ -227,6 +228,41 @@ export async function selectTick(env, createPage, force) {
     }
   }
   await env.DB.prepare("INSERT OR REPLACE INTO wp_settings (name, value) VALUES ('auto_select_result', ?)").bind(JSON.stringify({ at: t, ...out })).run();
+  return out;
+}
+
+// 2026-12-17（浩市・ボンバイエの基本ルール）：グレードレース（競輪 GP・G1・G2・G3、ボート SG・PG1・G1・G2・G3）は、
+//   帯の重なりに関係なく、途中の日程からでも必ずページを作る。1時間に1回、当日と翌日の開催を見る（帯ごとの選定とは別）
+const GRADE_KEIRIN = ['GP', 'G1', 'G2', 'G3'], GRADE_BOAT = ['SG', 'PG1', 'G1', 'G2', 'G3'];
+export async function gradeTick(env, createPage, force) {
+  const t = now(), h = jstHour(t), today = jstDate(t);
+  const mark = `${today}|${h}`;
+  const last = await env.DB.prepare("SELECT value FROM wp_settings WHERE name = 'grade_select_last'").first();
+  if (last && last.value === mark && !force) return null;
+  await env.DB.prepare("INSERT OR REPLACE INTO wp_settings (name, value) VALUES ('grade_select_last', ?)").bind(mark).run();
+  const off = await env.DB.prepare("SELECT value FROM wp_settings WHERE name = 'auto_select_off'").first();
+  if (off && off.value === '1' && !force) return null;
+  const out = { at: t, made: [], seen: [], errors: [] };
+  for (const [date, which] of [[today, 'today'], [addDays(today, 1), 'tomorrow']]) {
+    for (const sport of ['keirin', 'boat']) {
+      let cands = [];
+      try { cands = sport === 'keirin' ? await keirinCandidates(date, which) : await boatCandidates(env, date); }
+      catch (e) { out.errors.push(`${sport} ${date}: ${String(e && e.message ? e.message : e).slice(0, 120)}`); continue; }
+      for (const c of cands) {
+        if (!(sport === 'keirin' ? GRADE_KEIRIN : GRADE_BOAT).includes(c.grade) || c.end_date < today) continue;
+        const exist = await env.DB.prepare('SELECT id FROM wp_pages WHERE sport = ? AND venue_name = ? AND start_date = ?').bind(sport, c.venue_name, c.start_date).first();
+        out.seen.push(`${c.venue_name} ${c.grade} ${c.start_date}〜${c.end_date}`);
+        if (exist) continue;
+        try {
+          const id = await createPage(c);
+          await registerCup(env, c);
+          out.made.push({ id, venue: c.venue_name, grade: c.grade, meeting: c.meeting_name, start_date: c.start_date, end_date: c.end_date });
+        } catch (e) { out.errors.push(`${c.venue_name}: ${String(e && e.message ? e.message : e).slice(0, 120)}`); }
+      }
+    }
+  }
+  out.seen = [...new Set(out.seen)];
+  await env.DB.prepare("INSERT OR REPLACE INTO wp_settings (name, value) VALUES ('grade_select_result', ?)").bind(JSON.stringify(out)).run();
   return out;
 }
 

@@ -36,7 +36,7 @@ import { rehabTick, rehabStatus } from './rehab.js';
 import { liveNow, KEIRIN_LIVE, BOAT_LIVE } from './live.js';
 import { TERMS_HTML, PRIVACY_HTML } from './legal.js';
 import { BETS_SCHEMA, addBets, settleTick, listBets, betStats, betSummary } from './bets.js';
-import { SELECT_SCHEMA, selectTick, selectStatus, previewCandidates, cleanKeirinName } from './select.js';
+import { SELECT_SCHEMA, selectTick, gradeTick, selectStatus, previewCandidates, cleanKeirinName } from './select.js';
 
 // ---------------------------------------------------------------------
 // 小道具
@@ -310,7 +310,7 @@ export default {
 // ---------------------------------------------------------------------
 async function runWtTicks(env) {
   const out = {};
-  for (const [name, fn] of [['select', () => selectTick(env, (pick) => autoCreatePage(env, pick))], ['keirin', () => keirinTick(env)], ['hist', () => histTick(env)]]) {
+  for (const [name, fn] of [['select', () => selectTick(env, (pick) => autoCreatePage(env, pick))], ['grade', () => gradeTick(env, (pick) => autoCreatePage(env, pick))], ['keirin', () => keirinTick(env)], ['hist', () => histTick(env)]]) {
     try { await fn(); out[name] = 'ok'; } catch (e) { out[name] = 'error'; console.error(name + ' error:', e && e.stack ? e.stack : e); }
   }
   // 出口の拠点を10分に1回記録（管理画面で確かめる）
@@ -689,7 +689,7 @@ async function adminRoute(request, env, url, p, method) {
     // 今ある自動の下書き（終了前）をまとめて公開
     if (b && b.publish_drafts === true) await env.DB.prepare("UPDATE wp_pages SET status = 'open', published_at = COALESCE(published_at, ?) WHERE origin = 'auto' AND status = 'draft' AND end_date >= ?").bind(now(), jstDate()).run();
     await adminLog(env, 'select_setting', null, b);
-    if (b && b.run === true) return json({ ok: true, result: await selectTick(env, (pick) => autoCreatePage(env, pick), true) });
+    if (b && b.run === true) return json({ ok: true, result: await selectTick(env, (pick) => autoCreatePage(env, pick), true), grade: await gradeTick(env, (pick) => autoCreatePage(env, pick), true) });
     return json({ ok: true });
   }
   if (method === 'POST' && p === 'boat') {
