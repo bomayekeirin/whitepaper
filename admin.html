@@ -565,7 +565,7 @@ function rehabCard() {
     c.innerHTML = '<h2>リハブへの買い目</h2><div class="muted">競輪の全開催の買い目を、締切の17分前に1レースずつ、リハブのハウス「ホワイトペーパー」へ送る（リハブが締切の15分前に買い目カードにする）。ボートは送らない。' +
       (r.token ? '' : '<br><b>トークン（REHAB_HOOK_TOKEN）がまだ入っていない。</b>') + '</div>' +
       '<label style="display:flex;align-items:center;gap:6px;margin-top:8px"><input type="checkbox" id="rhon" style="width:auto"' + (r.on ? ' checked' : '') + (r.token ? '' : ' disabled') + '>送る</label>' +
-      '<div class="sbox" style="margin-top:8px">' + (rows || '<div class="muted">まだ送っていない</div>') + '</div>';
+      (r.today && r.today.judged ? '<div style="margin-top:8px">今日、考察を付けて保存された：' + r.today.saved + '／' + r.today.judged + 'レース（' + Math.round(r.today.saved / r.today.judged * 100) + '%）</div>' : '') + '<div class="sbox" style="margin-top:8px">' + (rows || '<div class="muted">まだ送っていない</div>') + '</div>';
     var cb = $('#rhon'); if (cb) cb.onchange = function () { api('rehab', { method: 'POST', body: { on: cb.checked } }).then(rehabCard); };
   });
 }

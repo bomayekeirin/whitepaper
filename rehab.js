@@ -1,4 +1,5 @@
-// ホワイトペーパー rehab.js 第2版（2026-12-19）
+// ホワイトペーパー rehab.js 第3版（2026-12-19）  ※第3版：食い違いの見張りを緩めた（軸は1点も入っていないとき、軽視は頭・2着のとき）。管理画面に今日の考察を付けた割合
+// 第2版（2026-12-19）
 //   第2版（浩市・ボンバイエ指示。リハブ接続ガイド第2版）：買い目カードの送信1件ごとに、そのレースの考察（kind=race、title「○R」）の本文を analysis に付ける
 //     ［黒］…［／黒］の印は外す。2000字まで、改行はそのまま。考察と買い目が食い違っていそうなら付けずに送り、記録に残す（analysis_note）
 //     返事の analysis_saved が false なら analysis_error を記録に残す（買い目の投稿は成功しているので送り直さない）
@@ -67,19 +68,22 @@ async function raceAnalysis(env, pageId, raceDate, raceNo) {
   return body ? body.slice(0, 2000) : null;
 }
 // 考察と買い目の食い違いの見張り（明らかなものだけ。本文は書き換えない）
-//   「軽視」と書いた文の車番が買い目に入っている、「軸」と書いた文の最初の車番が入っていない買い目がある → 食い違い
+//   2026-12-19（浩市の提案で緩めた）：
+//   ・「軸」と書いた文の最初の車番が、買い目に1点も入っていない → 食い違い（軸の入らない受けがあるのは普通）
+//   ・「軽視」と書いた文の車番が、頭か2着に入っている → 食い違い（3連単・2車単の1・2着目、2車複の2車。3連複・ワイドは着順が分からないので見ない。3着の受けは見ない）
 export function analysisMismatch(body, rows) {
-  const combos = rows.filter((r) => r.combo).map((r) => String(r.combo).split(/[-=≡]/).map(Number));
-  if (!combos.length) return null;
+  const bets = rows.filter((r) => r.combo).map((r) => ({ t: r.bet_type, k: String(r.combo).split(/[-=≡]/).map(Number) }));
+  if (!bets.length) return null;
+  const top2 = (b) => (b.t === 'trifecta' || b.t === 'exacta') ? b.k.slice(0, 2) : b.t === 'quinella' ? b.k : [];
   const cars = (sent) => [...sent.matchAll(/(?:^|[^0-9０-９.])([1-9])(?=[一-龥々ぁ-んァ-ヶ])/g)].map((m) => Number(m[1]));
   for (const sent of String(body).split(/[。\n]/)) {
     if (/軽視/.test(sent)) {
-      const bad = cars(sent).filter((c) => combos.some((k) => k.includes(c)));
-      if (bad.length) return `軽視と書いた ${bad.join('・')} が買い目に入っている`;
+      const bad = cars(sent).filter((c) => bets.some((b) => top2(b).includes(c)));
+      if (bad.length) return `軽視と書いた ${bad.join('・')} が頭か2着に入っている`;
     }
     if (/軸/.test(sent) && !/軸.{0,6}(しない|にしない|は置かない|には置かない)/.test(sent)) {
       const c = cars(sent)[0];
-      if (c && combos.some((k) => !k.includes(c))) return `軸と書いた ${c} が入っていない買い目がある`;
+      if (c && !bets.some((b) => b.k.includes(c))) return `軸と書いた ${c} が買い目に1点も入っていない`;
     }
   }
   return null;
@@ -154,5 +158,8 @@ export async function rehabStatus(env) {
   await ensure(env);
   const on = await env.DB.prepare("SELECT value FROM wp_settings WHERE name = 'rehab_on'").first();
   const rows = (await env.DB.prepare('SELECT event_id, race_date, race_no, venue, status, code, kind, tries, sent_at, analysis_note FROM wp_rehab WHERE race_date >= ? ORDER BY sent_at DESC LIMIT 60').bind(jstDate(now() - 86400)).all()).results;
-  return { ok: true, on: !!(on && on.value === '1'), token: !!env.REHAB_HOOK_TOKEN, rows };
+  const today = jstDate();
+  const tr = rows.filter((r) => r.race_date === today && r.status === 'ok');
+  const sum = { sent: tr.length, saved: tr.filter((r) => r.analysis_note === 'saved').length, judged: tr.filter((r) => r.analysis_note).length };
+  return { ok: true, on: !!(on && on.value === '1'), token: !!env.REHAB_HOOK_TOKEN, rows, today: sum };
 }
