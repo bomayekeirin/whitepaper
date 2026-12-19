@@ -1,4 +1,4 @@
-// ホワイトペーパー bets.js 第5版（2026-12-16）  ※第5版：同じ event_id の送り直しで、締切前なら買い目・見送りを置き換える（replaced: true）  ※第4版（2026-12-09）  ※第4版：結果ページの返還艇（フライング等）を含む買い目は返還  ※第3版：ボートは競走成績（K）より先に、レースごとの結果ページの値（boat_live）でも照合  ※第2版（2026-12-08）  ※第2版：競輪の2車複・ワイドも照合（keirin-fetch.js 第4版で払戻を取る）。競輪の単勝・複勝は式が無いので受け付けない
+// ホワイトペーパー bets.js 第6版（2026-12-19）  ※第6版：オッズカット廃止。同じ event_id の送り直しで買い目は置き換えない（code: locked。attrs は足す）  ※第5版（2026-12-16）：同じ event_id の送り直しで、締切前なら買い目・見送りを置き換える（replaced: true）  ※第4版（2026-12-09）  ※第4版：結果ページの返還艇（フライング等）を含む買い目は返還  ※第3版：ボートは競走成績（K）より先に、レースごとの結果ページの値（boat_live）でも照合  ※第2版（2026-12-08）  ※第2版：競輪の2車複・ワイドも照合（keirin-fetch.js 第4版で払戻を取る）。競輪の単勝・複勝は式が無いので受け付けない
 // 買い目の記録・結果照合（的中判定）・累積の集計（構想書 5-1・5-2）。
 //   入口：① lhh（リトル）からのフック POST /api/hook/bets（素材と同じトークン）② 管理画面からの手入力。どちらも同じ形で保存する。
 //   買い目の各行に、生成時点の属性（pattern と attrs）を必ず持たせる。場・日次・グレード・帯・レース種別・級・車立て（艇数）はこちらで付ける。
@@ -124,6 +124,9 @@ export async function addBets(env, b, source) {
         }
         return { ok: true, duplicate: true, replaced: false, count: old.length };
       }
+      // 2026-12-19（浩市・ボンバイエ：オッズカット廃止）：買い目は生成したときに確定し、締切前でも置き換えない。attrs だけ足す
+      if (attrs) await env.DB.prepare("UPDATE wp_bets SET attrs = json_patch(COALESCE(attrs, '{}'), ?) WHERE event_id = ?").bind(attrs, eventId).run();
+      return { ok: false, duplicate: true, replaced: false, code: 'locked', note: '買い目は最初に受け取ったもので確定（置き換えない）', count: old.length, attrs_merged: !!attrs };
       if (closed) return { ok: false, duplicate: true, replaced: false, code: 'closed', note: '締切後は買い目を置き換えない（前の買い目のまま）', count: old.length };
       if (old.some((o) => !['pending', 'skip', 'unsupported'].includes(o.status))) return { ok: false, duplicate: true, replaced: false, code: 'settled', count: old.length };
       await env.DB.batch([env.DB.prepare('DELETE FROM wp_bets WHERE event_id = ?').bind(eventId), ...rows.map((r) => ins(r, mergedA, 0))]);

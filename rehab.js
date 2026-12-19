@@ -1,4 +1,9 @@
-// ホワイトペーパー rehab.js 第1版（2026-12-10）
+// ホワイトペーパー rehab.js 第2版（2026-12-19）
+//   第2版（浩市・ボンバイエ指示。リハブ接続ガイド第2版）：買い目カードの送信1件ごとに、そのレースの考察（kind=race、title「○R」）の本文を analysis に付ける
+//     ［黒］…［／黒］の印は外す。2000字まで、改行はそのまま。考察と買い目が食い違っていそうなら付けずに送り、記録に残す（analysis_note）
+//     返事の analysis_saved が false なら analysis_error を記録に残す（買い目の投稿は成功しているので送り直さない）
+//     もう送ったレースは送り直さない（今までどおり event_id ごとに1回）
+//   第1版（2026-12-10）
 // リハブ（rehab-keirin.site）のハウス「ホワイトペーパー」へ、競輪の買い目を送る（2026-12-10 ボンバイエ指示）
 //   送り先：POST https://rehab-keirin.site/api/hook/post（Authorization: Bearer rhk_…。トークンは Worker の秘密の値 REHAB_HOOK_TOKEN。コードにもデータベースにも置かない）
 //   本文：「佐世保7」の次の行から買い目を1行ずつ（3連単 1-2-3／3連複 1=2=3／2車単 1-2／2車複 1=2／ワイド 2≡35）。単勝・複勝・見送りは送らない
@@ -20,6 +25,8 @@ let ready = false;
 async function ensure(env) {
   if (ready) return;
   await env.DB.batch(REHAB_SCHEMA.map((q) => env.DB.prepare(q)));
+  const cols = ((await env.DB.prepare('PRAGMA table_info(wp_rehab)').all()).results || []).map((c) => c.name);
+  if (!cols.includes('analysis_note')) await env.DB.prepare('ALTER TABLE wp_rehab ADD COLUMN analysis_note TEXT').run();
   ready = true;
 }
 
@@ -47,6 +54,37 @@ export function rehabLines(rows) {
   return out;
 }
 
+// そのレースの考察の本文（いちばん新しい kind=race、出していないものは除く）。［黒］の中身は戻して印は外す
+async function raceAnalysis(env, pageId, raceDate, raceNo) {
+  const pg = await env.DB.prepare('SELECT start_date FROM wp_pages WHERE id = ?').bind(pageId).first();
+  if (!pg) return null;
+  const day = Math.round((Date.parse(raceDate + 'T00:00:00+09:00') - Date.parse(pg.start_date + 'T00:00:00+09:00')) / 86400000) + 1;
+  const a = await env.DB.prepare("SELECT id, body FROM wp_articles WHERE page_id = ? AND day_no = ? AND kind = 'race' AND title = ? AND IFNULL(hidden, 0) = 0 ORDER BY id DESC LIMIT 1")
+    .bind(pageId, day, raceNo + 'R').first();
+  if (!a || !a.body) return null;
+  const sec = new Map(((await env.DB.prepare('SELECT idx, text FROM wp_secrets WHERE article_id = ?').bind(a.id).all()).results || []).map((x) => [Number(x.idx), x.text]));
+  const body = String(a.body).replace(/⟦(\d+)⟧/g, (m, i) => sec.get(Number(i)) || '').replace(/［／?黒］/g, '').replace(/\r\n?/g, '\n').trim();
+  return body ? body.slice(0, 2000) : null;
+}
+// 考察と買い目の食い違いの見張り（明らかなものだけ。本文は書き換えない）
+//   「軽視」と書いた文の車番が買い目に入っている、「軸」と書いた文の最初の車番が入っていない買い目がある → 食い違い
+export function analysisMismatch(body, rows) {
+  const combos = rows.filter((r) => r.combo).map((r) => String(r.combo).split(/[-=≡]/).map(Number));
+  if (!combos.length) return null;
+  const cars = (sent) => [...sent.matchAll(/(?:^|[^0-9０-９.])([1-9])(?=[一-龥々ぁ-んァ-ヶ])/g)].map((m) => Number(m[1]));
+  for (const sent of String(body).split(/[。\n]/)) {
+    if (/軽視/.test(sent)) {
+      const bad = cars(sent).filter((c) => combos.some((k) => k.includes(c)));
+      if (bad.length) return `軽視と書いた ${bad.join('・')} が買い目に入っている`;
+    }
+    if (/軸/.test(sent) && !/軸.{0,6}(しない|にしない|は置かない|には置かない)/.test(sent)) {
+      const c = cars(sent)[0];
+      if (c && combos.some((k) => !k.includes(c))) return `軸と書いた ${c} が入っていない買い目がある`;
+    }
+  }
+  return null;
+}
+
 export async function rehabTick(env) {
   if (!env.REHAB_HOOK_TOKEN) return;
   const on = await env.DB.prepare("SELECT value FROM wp_settings WHERE name = 'rehab_on'").first();
@@ -67,8 +105,12 @@ export async function rehabTick(env) {
     if (st && (st.status === 'ok' || st.status === 'stop' || st.status === 'empty')) continue;
     if (st && st.next_at && st.next_at > t) continue;
     let text = st && st.text;
+    const rows = (await env.DB.prepare("SELECT bet_type, combo FROM wp_bets WHERE page_id = ? AND race_date = ? AND race_no = ? AND late = 0").bind(r.page_id, r.race_date, r.race_no).all()).results;
+    // 第2版：考察を analysis に（食い違いがあれば付けない）
+    let analysis = await raceAnalysis(env, r.page_id, r.race_date, r.race_no);
+    let aNote = analysis ? null : 'no_article';
+    if (analysis) { const mm = analysisMismatch(analysis, rows); if (mm) { aNote = 'mismatch: ' + mm; analysis = null; } }
     if (!text) {
-      const rows = (await env.DB.prepare("SELECT bet_type, combo FROM wp_bets WHERE page_id = ? AND race_date = ? AND race_no = ? AND late = 0").bind(r.page_id, r.race_date, r.race_no).all()).results;
       const lines = rehabLines(rows);
       const venue = String(r.venue_name || '').replace(/競輪(場)?$/, '');
       if (!lines.length || !venue) {
@@ -83,12 +125,16 @@ export async function rehabTick(env) {
       const res = await fetch(URL_POST, {
         method: 'POST', signal: AbortSignal.timeout(15000),
         headers: { Authorization: `Bearer ${env.REHAB_HOOK_TOKEN}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ event_id: eid, text }),
+        body: JSON.stringify(analysis ? { event_id: eid, text, analysis } : { event_id: eid, text }),
       });
       let j = null;
       try { j = await res.json(); } catch (e) { j = null; }
       code = (j && (j.code || j.kind)) || 'http_' + res.status;
       kind = j && j.kind ? j.kind : null;
+      if (analysis && j) {
+        if (j.analysis_saved === true) aNote = 'saved';
+        else if (j.analysis_saved === false) aNote = 'not_saved: ' + String(j.analysis_error || '').slice(0, 200);
+      } else if (analysis) aNote = 'sent';
       if (res.status === 200 || res.status === 201) status = 'ok';
       else if ([400, 401, 403, 410].includes(res.status)) status = 'stop';      // 直さないと通らない。送り直さない
       else retry = Math.max(30, Number((j && j.retry_after) || res.headers.get('Retry-After') || 60));
@@ -97,8 +143,9 @@ export async function rehabTick(env) {
     }
     const tries = ((st && st.tries) || 0) + 1;
     if (status === 'retry' && tries >= 8) status = 'stop';
-    await env.DB.prepare('INSERT OR REPLACE INTO wp_rehab (event_id, page_id, race_date, race_no, venue, text, status, code, kind, tries, next_at, sent_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
-      .bind(eid, r.page_id, r.race_date, r.race_no, text.split('\n')[0].replace(/\d+$/, ''), text, status, code, kind, tries, status === 'retry' ? t + retry : null, t).run();
+    if (aNote && aNote !== 'saved') console.log('rehab analysis', eid, aNote);
+    await env.DB.prepare('INSERT OR REPLACE INTO wp_rehab (event_id, page_id, race_date, race_no, venue, text, status, code, kind, tries, next_at, sent_at, analysis_note) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
+      .bind(eid, r.page_id, r.race_date, r.race_no, text.split('\n')[0].replace(/\d+$/, ''), text, status, code, kind, tries, status === 'retry' ? t + retry : null, t, aNote).run();
   }
 }
 
@@ -106,6 +153,6 @@ export async function rehabTick(env) {
 export async function rehabStatus(env) {
   await ensure(env);
   const on = await env.DB.prepare("SELECT value FROM wp_settings WHERE name = 'rehab_on'").first();
-  const rows = (await env.DB.prepare('SELECT event_id, race_date, race_no, venue, status, code, kind, tries, sent_at FROM wp_rehab WHERE race_date >= ? ORDER BY sent_at DESC LIMIT 60').bind(jstDate(now() - 86400)).all()).results;
+  const rows = (await env.DB.prepare('SELECT event_id, race_date, race_no, venue, status, code, kind, tries, sent_at, analysis_note FROM wp_rehab WHERE race_date >= ? ORDER BY sent_at DESC LIMIT 60').bind(jstDate(now() - 86400)).all()).results;
   return { ok: true, on: !!(on && on.value === '1'), token: !!env.REHAB_HOOK_TOKEN, rows };
 }
